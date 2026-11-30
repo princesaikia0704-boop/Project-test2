@@ -8,6 +8,7 @@ import { productRepo } from "@/repositories/product.repo";
 import { auditRepo } from "@/repositories/audit.repo";
 import { Product } from "@/lib/db/schema";
 import { DomainError } from "@/services/order.service";
+import { dispatchNotificationEvent } from "@/lib/notifications/dispatch";
 
 export interface StockAdjustmentInput {
   productId: string;
@@ -88,6 +89,13 @@ export async function adjustProductStock(
   });
 
   const isLowStock = targetStock <= product.lowStockThreshold;
+  if (isLowStock && oldStock > product.lowStockThreshold) {
+    await dispatchNotificationEvent({
+      type: "LOW_STOCK_ALERT",
+      productName: product.name,
+      remainingStock: targetStock,
+    });
+  }
 
   return {
     productId: input.productId,

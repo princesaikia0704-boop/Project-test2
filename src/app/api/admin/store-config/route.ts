@@ -79,21 +79,41 @@ export const GET = withApiReliability(
       }
     }
 
+    const isPrivileged = Boolean(
+      authUser && (authUser.role === "ADMIN" || authUser.role === "MANAGER")
+    );
+
     const config = {
       auto_approve_limit_cents: settings.autoApproveLimitCents ?? 10000,
       company_name: settings.companyName ?? "Corporate Office Store",
       primary_color: settings.primaryColor ?? "#4F46E5",
       logo_url: settings.logoUrl ?? "",
+      ...(isPrivileged
+        ? {
+            notification_email: settings.notificationEmail ?? "",
+            approval_alert_mode: (settings.approvalAlertMode || "instant") as
+              | "instant"
+              | "daily"
+              | "none",
+            low_stock_alerts_enabled: settings.lowStockAlertsEnabled ?? true,
+            weekly_digest_enabled: settings.weeklyDigestEnabled ?? true,
+          }
+        : {}),
     };
+
+    const publicSettings = isPrivileged
+      ? settings
+      : {
+          ...settings,
+          notificationEmail: null,
+        };
 
     return NextResponse.json(
       {
         success: true,
-        settings,
+        settings: publicSettings,
         config,
-        ...(authUser && (authUser.role === "ADMIN" || authUser.role === "MANAGER")
-          ? { budgets }
-          : {}),
+        ...(isPrivileged ? { budgets } : {}),
       },
       { status: 200 }
     );
@@ -137,6 +157,22 @@ async function handleUpdateConfig(req: NextRequest) {
       body.primary_color !== undefined ? body.primary_color : body.primaryColor,
     logoUrl: body.logo_url !== undefined ? body.logo_url : body.logoUrl,
     currency: body.currency,
+    notificationEmail:
+      body.notification_email !== undefined
+        ? body.notification_email
+        : body.notificationEmail,
+    approvalAlertMode:
+      body.approval_alert_mode !== undefined
+        ? body.approval_alert_mode
+        : body.approvalAlertMode,
+    lowStockAlertsEnabled:
+      body.low_stock_alerts_enabled !== undefined
+        ? body.low_stock_alerts_enabled
+        : body.lowStockAlertsEnabled,
+    weeklyDigestEnabled:
+      body.weekly_digest_enabled !== undefined
+        ? body.weekly_digest_enabled
+        : body.weeklyDigestEnabled,
   };
 
   const parsed = updateStoreSettingsSchema.safeParse(normalizedInput);
@@ -162,6 +198,13 @@ async function handleUpdateConfig(req: NextRequest) {
       company_name: updated.companyName ?? "Corporate Office Store",
       primary_color: updated.primaryColor ?? "#4F46E5",
       logo_url: updated.logoUrl ?? "",
+      notification_email: updated.notificationEmail ?? "",
+      approval_alert_mode: (updated.approvalAlertMode || "instant") as
+        | "instant"
+        | "daily"
+        | "none",
+      low_stock_alerts_enabled: updated.lowStockAlertsEnabled ?? true,
+      weekly_digest_enabled: updated.weeklyDigestEnabled ?? true,
     };
 
     return NextResponse.json(

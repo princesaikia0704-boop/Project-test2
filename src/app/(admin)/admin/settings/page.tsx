@@ -30,6 +30,10 @@ interface StoreConfig {
   company_name: string;
   primary_color: string;
   logo_url: string;
+  notification_email?: string;
+  approval_alert_mode?: "instant" | "daily" | "none";
+  low_stock_alerts_enabled?: boolean;
+  weekly_digest_enabled?: boolean;
 }
 
 type SettingsTab = "appearance" | "rules" | "notifications" | "system";
@@ -52,10 +56,14 @@ export default function SettingsPage() {
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [compactDensity, setCompactDensity] = useState(false);
 
-  // Notification Preferences State (Persisted in localStorage)
-  const [notificationEmail, setNotificationEmail] = useState<string>("carol.manager@company.com");
-  const [emailSaved, setEmailSaved] = useState(false);
-  const [testAlertSent, setTestAlertSent] = useState(false);
+  // Notification Preferences State (Persisted in PostgreSQL store_settings)
+  const [notificationEmail, setNotificationEmail] = useState<string>("");
+  const [isSavingNotifications, setIsSavingNotifications] = useState(false);
+  const [isSendingTestAlert, setIsSendingTestAlert] = useState(false);
+  const [notificationFeedback, setNotificationFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
   const [approvalEmailPref, setApprovalEmailPref] = useState<"instant" | "daily" | "none">("instant");
   const [lowStockAlerts, setLowStockAlerts] = useState(true);
   const [weeklyDigest, setWeeklyDigest] = useState(true);
@@ -111,18 +119,6 @@ export default function SettingsPage() {
     } else {
       document.documentElement.removeAttribute("data-compact");
     }
-
-    const savedApprovalEmail = localStorage.getItem("pref_approval_email") as "instant" | "daily" | "none";
-    if (savedApprovalEmail) setApprovalEmailPref(savedApprovalEmail);
-
-    const savedNotificationEmail = localStorage.getItem("pref_notification_email");
-    if (savedNotificationEmail) setNotificationEmail(savedNotificationEmail);
-
-    const savedLowStock = localStorage.getItem("pref_low_stock");
-    if (savedLowStock !== null) setLowStockAlerts(savedLowStock === "true");
-
-    const savedWeekly = localStorage.getItem("pref_weekly_digest");
-    if (savedWeekly !== null) setWeeklyDigest(savedWeekly === "true");
   }, []);
 
   // Theme Switcher Handler
@@ -157,34 +153,135 @@ export default function SettingsPage() {
     }
   };
 
-  // Notification Preference Handlers
-  const handleSaveNotificationEmail = (e?: React.FormEvent) => {
+  // Notification Preference Handlers (Server-persisted)
+  const saveNotificationUpdates = async (
+    updates: Partial<StoreConfig>,
+    successMessage: string
+  ): Promise<boolean> => {
+    setIsSavingNotifications(true);
+    setNotificationFeedback(null);
+    try {
+      const res = await fetch("/api/admin/store-config", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updates),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotificationFeedback({
+          type: "error",
+          message:
+            res.status === 403
+              ? "Only Administrators can update notification settings."
+              : data.message || "Failed to save notification preference.",
+        });
+        return false;
+      }
+      if (data.config) {
+        setConfig(data.config);
+      }
+      setNotificationFeedback({ type: "success", message: successMessage });
+      return true;
+    } catch {
+      setNotificationFeedback({
+        type: "error",
+        message: "Network error while saving notification settings.",
+      });
+      return false;
+    } finally {
+      setIsSavingNotifications(false);
+    }
+  };
+
+  const handleSaveNotificationEmail = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    localStorage.setItem("pref_notification_email", notificationEmail.trim());
-    setEmailSaved(true);
-    setTimeout(() => setEmailSaved(false), 3000);
+    const trimmed = notificationEmail.trim();
+    if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setNotificationFeedback({
+        type: "error",
+        message: "Please enter a valid recipient email address.",
+      });
+      return;
+    }
+    await saveNotificationUpdates(
+      { notification_email: trimmed },
+      trimmed ? `Saved recipient email: ${trimmed}` : "Recipient email cleared."
+    );
   };
 
-  const handleSendTestAlert = () => {
-    setTestAlertSent(true);
-    setTimeout(() => setTestAlertSent(false), 4000);
+  const handleSendTestAlert = async () => {
+    const trimmed = notificationEmail.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setNotificationFeedback({
+        type: "error",
+        message: "Enter a valid Approver & Alert Recipient Email first.",
+      });
+      return;
+    }
+
+    setIsSendingTestAlert(true);
+    setNotificationFeedback(null);
+    try {
+      const res = await fetch("/api/admin/notifications/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotificationFeedback({
+          type: "error",
+          message:
+            res.status === 403
+              ? "Only Administrators can send test notifications."
+              : data.message || "Failed to send test email.",
+        });
+        return;
+      }
+      setNotificationFeedback({
+        type: "success",
+        message: data.message || `Test email sent to ${trimmed}`,
+      });
+    } catch {
+      setNotificationFeedback({
+        type: "error",
+        message: "Network error while dispatching test email.",
+      });
+    } finally {
+      setIsSendingTestAlert(false);
+    }
   };
 
-  const handleApprovalEmailChange = (val: "instant" | "daily" | "none") => {
+  const handleApprovalEmailChange = async (val: "instant" | "daily" | "none") => {
+    const previous = approvalEmailPref;
     setApprovalEmailPref(val);
-    localStorage.setItem("pref_approval_email", val);
+    const ok = await saveNotificationUpdates(
+      { approval_alert_mode: val },
+      `Purchase order alert mode set to ${val}.`
+    );
+    if (!ok) setApprovalEmailPref(previous);
   };
 
-  const handleLowStockToggle = () => {
+  const handleLowStockToggle = async () => {
+    const previous = lowStockAlerts;
     const next = !lowStockAlerts;
     setLowStockAlerts(next);
-    localStorage.setItem("pref_low_stock", String(next));
+    const ok = await saveNotificationUpdates(
+      { low_stock_alerts_enabled: next },
+      `Low-stock alerts ${next ? "enabled" : "disabled"}.`
+    );
+    if (!ok) setLowStockAlerts(previous);
   };
 
-  const handleWeeklyDigestToggle = () => {
+  const handleWeeklyDigestToggle = async () => {
+    const previous = weeklyDigest;
     const next = !weeklyDigest;
     setWeeklyDigest(next);
-    localStorage.setItem("pref_weekly_digest", String(next));
+    const ok = await saveNotificationUpdates(
+      { weekly_digest_enabled: next },
+      `Weekly department spend summary ${next ? "enabled" : "disabled"}.`
+    );
+    if (!ok) setWeeklyDigest(previous);
   };
 
   // Helper to apply dynamic brand color
@@ -219,6 +316,22 @@ export default function SettingsPage() {
         if (conf?.primary_color) {
           localStorage.setItem("app_primary_color", conf.primary_color);
           applyBrandColor(conf.primary_color);
+        }
+        if (typeof conf?.notification_email === "string") {
+          setNotificationEmail(conf.notification_email);
+        }
+        if (
+          conf?.approval_alert_mode === "instant" ||
+          conf?.approval_alert_mode === "daily" ||
+          conf?.approval_alert_mode === "none"
+        ) {
+          setApprovalEmailPref(conf.approval_alert_mode);
+        }
+        if (typeof conf?.low_stock_alerts_enabled === "boolean") {
+          setLowStockAlerts(conf.low_stock_alerts_enabled);
+        }
+        if (typeof conf?.weekly_digest_enabled === "boolean") {
+          setWeeklyDigest(conf.weekly_digest_enabled);
         }
       }
     } catch (err) {
@@ -668,14 +781,20 @@ export default function SettingsPage() {
                   <Mail className="w-3.5 h-3.5 text-indigo-500" />
                   Approver & Alert Recipient Email
                 </label>
-                {emailSaved && (
-                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <Check className="w-3 h-3" /> Email address updated!
-                  </span>
-                )}
-                {testAlertSent && (
-                  <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
-                    <Check className="w-3 h-3" /> Test alert simulated for {notificationEmail}
+                {notificationFeedback && (
+                  <span
+                    className={`text-[11px] font-semibold flex items-center gap-1 ${
+                      notificationFeedback.type === "success"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {notificationFeedback.type === "success" ? (
+                      <Check className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="w-3 h-3 shrink-0" />
+                    )}
+                    {notificationFeedback.message}
                   </span>
                 )}
               </div>
@@ -688,28 +807,38 @@ export default function SettingsPage() {
                     value={notificationEmail}
                     onChange={(e) => {
                       setNotificationEmail(e.target.value);
-                      setEmailSaved(false);
+                      setNotificationFeedback(null);
                     }}
-                    placeholder="e.g. carol.manager@company.com"
+                    placeholder="e.g. approver@company.com"
                     className="w-full text-xs px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
                   />
                 </div>
                 <button
                   type="button"
                   data-testid="save-notification-email-btn"
+                  disabled={isSavingNotifications}
                   onClick={handleSaveNotificationEmail}
-                  className="px-3.5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-sm flex items-center justify-center gap-1.5 shrink-0"
+                  className="px-3.5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold transition shadow-sm flex items-center justify-center gap-1.5 shrink-0"
                 >
-                  <Save className="w-3.5 h-3.5" />
+                  {isSavingNotifications ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
                   Save Email
                 </button>
                 <button
                   type="button"
                   data-testid="send-test-alert-btn"
+                  disabled={isSendingTestAlert}
                   onClick={handleSendTestAlert}
-                  className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
+                  className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
                 >
-                  <Send className="w-3.5 h-3.5 text-slate-400" />
+                  {isSendingTestAlert ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5 text-slate-400" />
+                  )}
                   Send Test Ping
                 </button>
               </div>

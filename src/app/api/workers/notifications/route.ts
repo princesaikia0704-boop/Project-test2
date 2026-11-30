@@ -4,60 +4,13 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { verifySignatureAppRouter } from "@/lib/queue/qstash";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
-
-const notificationPayloadSchema = z.object({
-  type: z.enum([
-    "ORDER_CREATED",
-    "ORDER_APPROVED",
-    "ORDER_REJECTED",
-    "LOW_STOCK_ALERT",
-    "APPROVAL_NEEDED",
-  ]),
-  orderId: z.string().trim().max(100).optional(),
-  status: z.string().trim().max(50).optional(),
-  userId: z.string().trim().max(100).optional(),
-  productName: z.string().trim().max(255).optional(),
-  remainingStock: z.number().int().min(0).optional(),
-  orderNumber: z.string().trim().max(100).optional(),
-  rejectionReason: z.string().trim().max(1000).optional(),
-  approverEmail: z.string().trim().email().max(255).optional(),
-});
-
-type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
-
-const NOTIFICATION_TEMPLATES: Record<
-  NotificationPayload["type"],
-  (payload: NotificationPayload) => { subject: string; body: string }
-> = {
-  ORDER_CREATED: (p) => ({
-    subject: `Order #${p.orderNumber ?? p.orderId ?? "N/A"} Submitted`,
-    body: `Your order #${p.orderNumber ?? p.orderId ?? "N/A"} has been submitted and is awaiting approval.`,
-  }),
-  ORDER_APPROVED: (p) => ({
-    subject: `Order #${p.orderNumber ?? p.orderId ?? "N/A"} Approved`,
-    body: `Your order #${p.orderNumber ?? p.orderId ?? "N/A"} has been approved and will be fulfilled shortly.`,
-  }),
-  ORDER_REJECTED: (p) => ({
-    subject: `Order #${p.orderNumber ?? p.orderId ?? "N/A"} Rejected`,
-    body: `Your order #${p.orderNumber ?? p.orderId ?? "N/A"} has been rejected.${
-      p.rejectionReason ? ` Reason: ${p.rejectionReason}` : ""
-    }`,
-  }),
-  LOW_STOCK_ALERT: (p) => ({
-    subject: `Low Stock Alert: ${p.productName ?? "Unknown Product"}`,
-    body: `Product ${p.productName ?? "Unknown"} is running low (${
-      p.remainingStock ?? 0
-    } units remaining). Please reorder soon.`,
-  }),
-  APPROVAL_NEEDED: (p) => ({
-    subject: `Approval Required: Order #${p.orderNumber ?? p.orderId ?? "N/A"}`,
-    body: `Order #${p.orderNumber ?? p.orderId ?? "N/A"} requires your approval. Please review it in the admin dashboard.`,
-  }),
-};
+import {
+  notificationPayloadSchema,
+  processNotificationPayload,
+} from "@/lib/notifications/dispatch";
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const clientIp = extractTrustedClientIp(req);
@@ -103,14 +56,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const template = NOTIFICATION_TEMPLATES[parsed.data.type](parsed.data);
+    const result = await processNotificationPayload(parsed.data);
 
     return NextResponse.json(
       {
-        sent: true,
-        channel: "log",
+        sent: result.sent,
+        skipped: result.skipped,
+        dispatched: true,
+        channel: result.channel,
         type: parsed.data.type,
-        subject: template.subject,
+        subject: result.subject,
+        ...(result.recipient ? { recipient: result.recipient } : {}),
+        ...(result.messageId ? { messageId: result.messageId } : {}),
+        ...(result.reason ? { reason: result.reason } : {}),
       },
       { status: 200 }
     );

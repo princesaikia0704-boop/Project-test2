@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { Resend } from "resend";
 import { withApiReliability, createErrorResponse } from "@/lib/http/api-handler";
 import { forgotPasswordSchema } from "@/lib/validators/auth.schema";
 import { issuePasswordResetToken, PASSWORD_RESET_TTL_MINUTES } from "@/lib/auth/password-reset";
 import { db, schema, mockDataStore } from "@/lib/db";
-import { isDatabaseMocked, isServiceMocked } from "@/lib/mock/utils";
+import { isDatabaseMocked } from "@/lib/mock/utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 import { classifyAuthDbError } from "@/lib/auth/db-auth-utils";
+import { sendNotificationEmail } from "@/lib/notifications/email";
 
 const GENERIC_SUCCESS_MESSAGE =
   "If an account with that email exists, a password reset link has been sent.";
@@ -63,25 +63,20 @@ export const POST = withApiReliability(async (req: NextRequest) => {
         process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "http://localhost:3000";
       const resetLink = `${appOrigin}/login?reset_token=${rawToken}`;
 
-      if (!isServiceMocked("resend")) {
-        try {
-          const resend = new Resend(process.env.RESEND_API_KEY!);
-          await resend.emails.send({
-            from: process.env.EMAIL_FROM || "Office Store <noreply@officestore.local>",
-            to: userRecord.email,
-            subject: "Password Reset Request — Corporate Office Store",
-            text: `Hello ${userRecord.name},\n\nUse the single-use link below to reset your password. This link expires in ${PASSWORD_RESET_TTL_MINUTES} minutes:\n\n${resetLink}\n\nIf you did not request a password reset, ignore this email.`,
-          });
-        } catch (emailErr: any) {
-          logSecurityEvent({
-            event: "UNHANDLED_SERVER_ERROR",
-            severity: "HIGH",
-            userId: userRecord.id,
-            ip: clientIp,
-            path: "/api/auth/forgot-password",
-            reason: emailErr?.message || "Failed to dispatch reset email",
-          });
-        }
+      const emailResult = await sendNotificationEmail({
+        to: userRecord.email,
+        subject: "Password Reset Request — Corporate Office Store",
+        text: `Hello ${userRecord.name},\n\nUse the single-use link below to reset your password. This link expires in ${PASSWORD_RESET_TTL_MINUTES} minutes:\n\n${resetLink}\n\nIf you did not request a password reset, ignore this email.`,
+      });
+      if (!emailResult.ok) {
+        logSecurityEvent({
+          event: "UNHANDLED_SERVER_ERROR",
+          severity: "HIGH",
+          userId: userRecord.id,
+          ip: clientIp,
+          path: "/api/auth/forgot-password",
+          reason: emailResult.error || "Failed to dispatch reset email",
+        });
       }
       // Never return rawToken in HTTP responses or log it in production
     }

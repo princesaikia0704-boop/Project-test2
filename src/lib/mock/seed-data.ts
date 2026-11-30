@@ -69,6 +69,10 @@ export interface StoreSettingsSeed {
   primaryColor: string;
   logoUrl: string | null;
   currency: string;
+  notificationEmail: string | null;
+  approvalAlertMode: string;
+  lowStockAlertsEnabled: boolean;
+  weeklyDigestEnabled: boolean;
   updatedAt: Date;
 }
 
@@ -557,6 +561,10 @@ export const SEED_STORE_SETTINGS: StoreSettingsSeed = {
   primaryColor: "#0F172A",
   logoUrl: "/logo.svg",
   currency: "INR",
+  notificationEmail: null,
+  approvalAlertMode: "instant",
+  lowStockAlertsEnabled: true,
+  weeklyDigestEnabled: true,
   updatedAt: NOW,
 };
 

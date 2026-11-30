@@ -346,6 +346,16 @@ export const storeSettings = pgTable(
       .notNull(),
     logoUrl: text("logo_url"),
     currency: varchar("currency", { length: 10 }).default("INR").notNull(),
+    notificationEmail: varchar("notification_email", { length: 255 }),
+    approvalAlertMode: varchar("approval_alert_mode", { length: 20 })
+      .default("instant")
+      .notNull(),
+    lowStockAlertsEnabled: boolean("low_stock_alerts_enabled")
+      .default(true)
+      .notNull(),
+    weeklyDigestEnabled: boolean("weekly_digest_enabled")
+      .default(true)
+      .notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

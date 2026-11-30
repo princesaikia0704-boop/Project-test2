@@ -13,6 +13,7 @@ import { budgetRepo } from "@/repositories/budget.repo";
 import { configRepo } from "@/repositories/config.repo";
 import { auditRepo } from "@/repositories/audit.repo";
 import { normalizeDepartmentUuid, normalizeUserUuid } from "@/lib/utils";
+import { dispatchNotificationEvent } from "@/lib/notifications/dispatch";
 
 export class DomainError extends Error {
   constructor(
@@ -26,6 +27,7 @@ export class DomainError extends Error {
 
 export interface CreateOrderInput {
   userId: string;
+  userEmail?: string;
   departmentId: string;
   items: { productId: string; quantity: number }[];
   idempotencyKey?: string;
@@ -73,9 +75,13 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
     );
   }
 
+  const lowStockWarnings: { productName: string; remainingStock: number }[] = [];
+  let createdOrderNumber: string | undefined;
+  let result: CreateOrderResult;
+
   // 3. Execution Branch: Mock vs Live Neon PostgreSQL
   if (isDatabaseMocked()) {
-    return await mockDataStore.transaction(async () => {
+    result = await mockDataStore.transaction(async () => {
       const deptUuid = normalizeDepartmentUuid(input.departmentId);
       const userUuid = normalizeUserUuid(input.userId);
 
@@ -133,6 +139,13 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
         mockDataStore.updateStock(item.productId, -item.quantity);
       }
 
+      for (const [pId, totalQty] of aggregatedQuantities.entries()) {
+        const prod = mockDataStore.getProductById(pId);
+        if (prod && prod.stockQuantity <= prod.lowStockThreshold && prod.stockQuantity + totalQty > prod.lowStockThreshold) {
+          lowStockWarnings.push({ productName: prod.name, remainingStock: prod.stockQuantity });
+        }
+      }
+
       // 3.5 Dynamic Auto-Approval Threshold Check
       const storeSettings = mockDataStore.getStoreSettings();
       const threshold = storeSettings?.autoApproveLimitCents ?? 10000;
@@ -152,6 +165,7 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
         },
         itemsData
       );
+      createdOrderNumber = created.order.orderNumber;
 
       return {
         orderId: created.order.id,
@@ -161,118 +175,171 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
         itemsCount: created.items.length,
       };
     });
-  }
+  } else {
+    // Live PostgreSQL Mode with pooled WebSocket transaction
+    result = await txDb.transaction(async (tx) => {
+      const deptUuid = normalizeDepartmentUuid(input.departmentId);
+      const userUuid = normalizeUserUuid(input.userId);
 
-  // Live PostgreSQL Mode with pooled WebSocket transaction
-  return await txDb.transaction(async (tx) => {
-    const deptUuid = normalizeDepartmentUuid(input.departmentId);
-    const userUuid = normalizeUserUuid(input.userId);
+      // Session timeouts for SLA boundaries
+      await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
+      await tx.execute(sql`SET LOCAL statement_timeout = '5s';`);
 
-    // Session timeouts for SLA boundaries
-    await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
-    await tx.execute(sql`SET LOCAL statement_timeout = '5s';`);
+      // 1. Lock Department Budget strictly for the authenticated user's department
+      const now = new Date();
+      const [budget] = await tx
+        .select()
+        .from(schema.departmentBudgets)
+        .where(
+          sql`${schema.departmentBudgets.departmentId} = ${deptUuid} AND ${schema.departmentBudgets.periodStart} <= ${now} AND ${schema.departmentBudgets.periodEnd} >= ${now}`
+        )
+        .for("update")
+        .limit(1);
 
-    // 1. Lock Department Budget strictly for the authenticated user's department
-    const now = new Date();
-    const [budget] = await tx
-      .select()
-      .from(schema.departmentBudgets)
-      .where(
-        sql`${schema.departmentBudgets.departmentId} = ${deptUuid} AND ${schema.departmentBudgets.periodStart} <= ${now} AND ${schema.departmentBudgets.periodEnd} >= ${now}`
-      )
-      .for("update")
-      .limit(1);
-
-    if (!budget) {
-      throw new DomainError("BudgetNotFound", "No active department budget found", 400);
-    }
-
-    // 2. Lock Products in Ascending ID Order
-    const lockedProducts = await productRepo.batchFindByIds(productIds, true, tx);
-    const productMap = new Map(lockedProducts.map((p) => [p.id, p]));
-
-    for (const [pId, totalQty] of aggregatedQuantities.entries()) {
-      const prod = productMap.get(pId);
-      if (!prod) {
-        throw new DomainError("ProductNotFound", `Product not found: ${pId}`, 422);
+      if (!budget) {
+        throw new DomainError("BudgetNotFound", "No active department budget found", 400);
       }
-      if (!prod.isActive) {
-        throw new DomainError("ProductUnavailable", `Product ${prod.name} is currently inactive`, 422);
+
+      // 2. Lock Products in Ascending ID Order
+      const lockedProducts = await productRepo.batchFindByIds(productIds, true, tx);
+      const productMap = new Map(lockedProducts.map((p) => [p.id, p]));
+
+      for (const [pId, totalQty] of aggregatedQuantities.entries()) {
+        const prod = productMap.get(pId);
+        if (!prod) {
+          throw new DomainError("ProductNotFound", `Product not found: ${pId}`, 422);
+        }
+        if (!prod.isActive) {
+          throw new DomainError("ProductUnavailable", `Product ${prod.name} is currently inactive`, 422);
+        }
+        if (prod.stockQuantity < totalQty) {
+          throw new DomainError(
+            "InsufficientStock",
+            `Requested quantity (${totalQty}) exceeds available stock (${prod.stockQuantity}) for ${prod.name}`,
+            422
+          );
+        }
       }
-      if (prod.stockQuantity < totalQty) {
+
+      let calculatedTotalCents = 0;
+      const itemsData: { productId: string; quantity: number; unitPriceCents: number; totalPriceCents: number }[] = [];
+
+      for (const item of sortedItems) {
+        const prod = productMap.get(item.productId)!;
+        const lineTotal = prod.priceCents * item.quantity;
+        calculatedTotalCents += lineTotal;
+        itemsData.push({
+          productId: item.productId,
+          quantity: item.quantity,
+          unitPriceCents: prod.priceCents,
+          totalPriceCents: lineTotal,
+        });
+      }
+
+      // 4. Budget Enforcement & Atomic Deductions
+      if (budget.remainingCents < calculatedTotalCents) {
         throw new DomainError(
-          "InsufficientStock",
-          `Requested quantity (${totalQty}) exceeds available stock (${prod.stockQuantity}) for ${prod.name}`,
+          "InsufficientBudget",
+          `Department budget exceeded. Remaining: ₹${(budget.remainingCents / 100).toFixed(2)}, required: ₹${(calculatedTotalCents / 100).toFixed(2)}`,
           422
         );
       }
-    }
 
-    let calculatedTotalCents = 0;
-    const itemsData: { productId: string; quantity: number; unitPriceCents: number; totalPriceCents: number }[] = [];
-
-    for (const item of sortedItems) {
-      const prod = productMap.get(item.productId)!;
-      const lineTotal = prod.priceCents * item.quantity;
-      calculatedTotalCents += lineTotal;
-      itemsData.push({
-        productId: item.productId,
-        quantity: item.quantity,
-        unitPriceCents: prod.priceCents,
-        totalPriceCents: lineTotal,
-      });
-    }
-
-    // 4. Budget Enforcement & Atomic Deductions
-    if (budget.remainingCents < calculatedTotalCents) {
-      throw new DomainError(
-        "InsufficientBudget",
-        `Department budget exceeded. Remaining: ₹${(budget.remainingCents / 100).toFixed(2)}, required: ₹${(calculatedTotalCents / 100).toFixed(2)}`,
-        422
+      const updatedBudget = await budgetRepo.deductRemainingBudget(
+        budget.id,
+        calculatedTotalCents,
+        tx
       );
-    }
+      const remainingBudgetCents = updatedBudget.remainingCents;
 
-    const updatedBudget = await budgetRepo.deductRemainingBudget(
-      budget.id,
-      calculatedTotalCents,
-      tx
-    );
-    const remainingBudgetCents = updatedBudget.remainingCents;
+      // Decrease available stock count in the database by ordered quantity
+      for (const item of sortedItems) {
+        await productRepo.updateStock(item.productId, -item.quantity, tx);
+      }
 
-    // Decrease available stock count in the database by ordered quantity
-    for (const item of sortedItems) {
-      await productRepo.updateStock(item.productId, -item.quantity, tx);
-    }
+      for (const [pId, totalQty] of aggregatedQuantities.entries()) {
+        const prod = productMap.get(pId);
+        if (prod) {
+          const newStock = prod.stockQuantity - totalQty;
+          if (newStock <= prod.lowStockThreshold && prod.stockQuantity > prod.lowStockThreshold) {
+            lowStockWarnings.push({ productName: prod.name, remainingStock: newStock });
+          }
+        }
+      }
 
-    // 5. Dynamic Auto-Approval Threshold Check
-    const storeSettings = await configRepo.getStoreSettings(tx);
-    const threshold = storeSettings?.autoApproveLimitCents ?? 10000;
-    const status: "APPROVED" | "PENDING_APPROVAL" =
-      calculatedTotalCents < threshold ? "APPROVED" : "PENDING_APPROVAL";
+      // 5. Dynamic Auto-Approval Threshold Check
+      const storeSettings = await configRepo.getStoreSettings(tx);
+      const threshold = storeSettings?.autoApproveLimitCents ?? 10000;
+      const status: "APPROVED" | "PENDING_APPROVAL" =
+        calculatedTotalCents < threshold ? "APPROVED" : "PENDING_APPROVAL";
 
-    // 6. Insert Order Record and Items in database
-    const { order, items } = await orderRepo.createOrderRecord(
-      {
-        userId: userUuid,
-        departmentId: deptUuid,
-        totalCents: calculatedTotalCents,
+      // 6. Insert Order Record and Items in database
+      const { order, items } = await orderRepo.createOrderRecord(
+        {
+          userId: userUuid,
+          departmentId: deptUuid,
+          totalCents: calculatedTotalCents,
+          status,
+          notes: input.notes || null,
+          approvedByUserId: null,
+          rejectionReason: null,
+        },
+        itemsData,
+        tx
+      );
+      createdOrderNumber = order.orderNumber;
+
+      return {
+        orderId: order.id,
         status,
-        notes: input.notes || null,
-        approvedByUserId: null,
-        rejectionReason: null,
-      },
-      itemsData,
-      tx
-    );
+        totalCents: calculatedTotalCents,
+        remainingBudgetCents,
+        itemsCount: items.length,
+      };
+    });
+  }
 
-    return {
-      orderId: order.id,
-      status,
-      totalCents: calculatedTotalCents,
-      remainingBudgetCents,
-      itemsCount: items.length,
-    };
-  });
+  // Post-commit non-blocking notifications
+  const notifications: Promise<void>[] = [];
+  if (result.status === "PENDING_APPROVAL") {
+    notifications.push(
+      dispatchNotificationEvent({
+        type: "APPROVAL_NEEDED",
+        orderId: result.orderId,
+        orderNumber: createdOrderNumber,
+        status: result.status,
+        totalCents: result.totalCents,
+        userId: input.userId,
+      })
+    );
+  }
+  if (input.userEmail) {
+    notifications.push(
+      dispatchNotificationEvent({
+        type: "ORDER_CREATED",
+        orderId: result.orderId,
+        orderNumber: createdOrderNumber,
+        status: result.status,
+        totalCents: result.totalCents,
+        userId: input.userId,
+        recipient: input.userEmail,
+      })
+    );
+  }
+  for (const warn of lowStockWarnings) {
+    notifications.push(
+      dispatchNotificationEvent({
+        type: "LOW_STOCK_ALERT",
+        productName: warn.productName,
+        remainingStock: warn.remainingStock,
+      })
+    );
+  }
+  if (notifications.length > 0) {
+    await Promise.allSettled(notifications);
+  }
+
+  return result;
 }
 
 /**
@@ -331,6 +398,17 @@ export async function approveOrder(
     oldValue: JSON.stringify({ status: order.status }),
     newValue: JSON.stringify({ status: "APPROVED", comment: comment || null }),
   });
+
+  if (order.user?.email) {
+    await dispatchNotificationEvent({
+      type: "ORDER_APPROVED",
+      orderId,
+      orderNumber: order.orderNumber,
+      status: "APPROVED",
+      userId: order.userId,
+      recipient: order.user.email,
+    });
+  }
 }
 
 /**
@@ -393,6 +471,18 @@ export async function rejectOrder(
     oldValue: JSON.stringify({ status: order.status }),
     newValue: JSON.stringify({ status: "REJECTED", reason: reason.trim() }),
   });
+
+  if (order.user?.email) {
+    await dispatchNotificationEvent({
+      type: "ORDER_REJECTED",
+      orderId,
+      orderNumber: order.orderNumber,
+      status: "REJECTED",
+      rejectionReason: reason.trim(),
+      userId: order.userId,
+      recipient: order.user.email,
+    });
+  }
 }
 
 /**

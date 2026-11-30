@@ -21,6 +21,15 @@ export const safeLogoUrlSchema = z
     "Invalid or unsafe logo URL (must be HTTPS/HTTP, safe /path, or PNG/JPG/WebP/GIF data URI)"
   );
 
+export const approvalAlertModeEnum = z.enum(["instant", "daily", "none"]);
+
+export const notificationEmailSchema = z
+  .union([
+    z.literal(""),
+    z.string().trim().email("Valid notification email address is required").max(255),
+  ])
+  .transform((val) => (val === "" ? null : val.toLowerCase()));
+
 export const storeSettingsSchema = z.object({
   autoApproveLimitCents: z
     .number({ required_error: "Auto-approve limit is required" })
@@ -38,6 +47,10 @@ export const storeSettingsSchema = z.object({
     .regex(hexColorRegex, "Primary color must be valid hex code"),
   logoUrl: safeLogoUrlSchema.optional().nullable(),
   currency: z.string().trim().length(3, "Currency code must be 3 characters").default("INR"),
+  notificationEmail: notificationEmailSchema.optional().nullable(),
+  approvalAlertMode: approvalAlertModeEnum.default("instant"),
+  lowStockAlertsEnabled: z.boolean().default(true),
+  weeklyDigestEnabled: z.boolean().default(true),
 });
 
 // Separate partial schema without .default() so PATCH/PUT doesn't overwrite omitted fields
@@ -47,6 +60,10 @@ export const updateStoreSettingsSchema = z.object({
   primaryColor: storeSettingsSchema.shape.primaryColor.optional(),
   logoUrl: safeLogoUrlSchema.optional().nullable(),
   currency: z.string().trim().length(3, "Currency code must be 3 characters").optional(),
+  notificationEmail: notificationEmailSchema.optional().nullable(),
+  approvalAlertMode: approvalAlertModeEnum.optional(),
+  lowStockAlertsEnabled: z.boolean().optional(),
+  weeklyDigestEnabled: z.boolean().optional(),
 });
 
 export const budgetUpdateSchema = z

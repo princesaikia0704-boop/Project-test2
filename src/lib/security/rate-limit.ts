@@ -67,6 +67,15 @@ function getUpstashLimiter(policy: RateLimitPolicy): Ratelimit | null {
 }
 
 export function selectRateLimitPolicy(pathname: string, method: string): RateLimitPolicy {
+  if (
+    pathname === "/api/auth/me" &&
+    method.toUpperCase() === "GET"
+  ) {
+    return RATE_LIMIT_POLICIES.DEFAULT;
+  }
+  if (pathname === "/api/auth/switch-account" || pathname === "/api/auth/logout") {
+    return RATE_LIMIT_POLICIES.MUTATION;
+  }
   if (pathname.startsWith("/api/auth/")) {
     return RATE_LIMIT_POLICIES.AUTH;
   }

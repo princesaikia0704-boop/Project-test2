@@ -15,10 +15,24 @@ import {
   CheckCircle2,
   Loader2,
   Sparkles,
+  Users,
+  X,
+  ArrowLeft,
 } from "lucide-react";
+import Link from "next/link";
 import { sanitizeRedirectPath } from "@/lib/security/url";
 
 type AuthTab = "signin" | "register" | "forgot" | "reset";
+
+interface SavedAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: "EMPLOYEE" | "MANAGER" | "ADMIN";
+  departmentId: string;
+  authProvider: "session" | "demo";
+  isActive: boolean;
+}
 
 interface AuthStatusResponse {
   authenticated: boolean;
@@ -29,6 +43,7 @@ interface AuthStatusResponse {
     role: "EMPLOYEE" | "MANAGER" | "ADMIN";
     departmentId: string;
   } | null;
+  accounts?: SavedAccount[];
   clerkEnabled: boolean;
   demoModeEnabled: boolean;
 }
@@ -75,9 +90,11 @@ function getDefaultTargetForRole(role?: string | null): string {
 function LoginContent() {
   const searchParams = useSearchParams();
   const rawRedirect = searchParams.get("redirect");
+  const isAddAccount = searchParams.get("add_account") === "1";
   const initialResetToken = searchParams.get("reset_token") || "";
 
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
   const [isLoadingStatus, setIsLoadingStatus] = useState(true);
   const [activeTab, setActiveTab] = useState<AuthTab>(initialResetToken ? "reset" : "signin");
 
@@ -107,7 +124,8 @@ function LoginContent() {
       .then((data: AuthStatusResponse | null) => {
         if (!active || !data) return;
         setAuthStatus(data);
-        if (data.authenticated && data.user) {
+        setSavedAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+        if (data.authenticated && data.user && !isAddAccount) {
           const safeTarget = sanitizeRedirectPath(
             rawRedirect,
             getDefaultTargetForRole(data.user.role)
@@ -125,7 +143,7 @@ function LoginContent() {
     return () => {
       active = false;
     };
-  }, [rawRedirect]);
+  }, [rawRedirect, isAddAccount]);
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -258,6 +276,50 @@ function LoginContent() {
     }
   };
 
+  const handleSwitchSavedAccount = async (account: SavedAccount) => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/switch-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: account.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMessage(data.message || "Saved session expired. Please sign in with password.");
+        setSavedAccounts((prev) => prev.filter((a) => a.id !== account.id));
+        return;
+      }
+      const target = sanitizeRedirectPath(
+        rawRedirect,
+        getDefaultTargetForRole(data.user?.role || account.role)
+      );
+      window.location.assign(target);
+    } catch {
+      setErrorMessage("Unable to switch account. Please sign in manually.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRemoveSavedAccount = async (accountId: string) => {
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: accountId }),
+      });
+      if (res.ok) {
+        setSavedAccounts((prev) => prev.filter((a) => a.id !== accountId));
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleDemoSignIn = async (persona: (typeof DEMO_PERSONAS)[number]) => {
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -308,6 +370,70 @@ function LoginContent() {
             Authenticated Supply Portal &bull; Enterprise Access Control
           </p>
         </div>
+
+        {/* Active account banner when adding a second account */}
+        {isAddAccount && authStatus?.authenticated && authStatus.user && (
+          <div className="p-3 rounded-xl bg-indigo-950/60 border border-indigo-700/60 text-indigo-100 text-xs flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-semibold truncate">
+                Adding account (currently signed in as {authStatus.user.name} &bull; {authStatus.user.role})
+              </p>
+              <p className="text-[11px] text-indigo-300 mt-0.5">
+                Sign in or register below to keep both accounts available in your switcher.
+              </p>
+            </div>
+            <Link
+              href={getDefaultTargetForRole(authStatus.user.role)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold shrink-0 transition"
+            >
+              <ArrowLeft className="w-3 h-3" />
+              Back
+            </Link>
+          </div>
+        )}
+
+        {/* Saved Accounts Quick Switcher (shown after sign out when other signed accounts remain) */}
+        {savedAccounts.length > 0 && !isAddAccount && (
+          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+              <Users className="w-3.5 h-3.5" />
+              <span>Signed-In Accounts</span>
+            </div>
+            <div className="space-y-1.5">
+              {savedAccounts.map((acc) => (
+                <div
+                  key={acc.id}
+                  className="flex items-center gap-1.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-indigo-500/50 transition pr-1.5"
+                >
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleSwitchSavedAccount(acc)}
+                    className="flex-1 min-w-0 flex items-center justify-between gap-2 p-2.5 text-left disabled:opacity-50"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">{acc.name}</p>
+                      <p className="text-[11px] text-slate-400 truncate">{acc.email}</p>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 shrink-0">
+                      {acc.role}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleRemoveSavedAccount(acc.id)}
+                    title={`Remove ${acc.name}`}
+                    aria-label={`Remove ${acc.name}`}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Clerk Managed Authentication when configured */}
         {authStatus?.clerkEnabled ? (

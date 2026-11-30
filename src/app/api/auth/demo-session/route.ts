@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withApiReliability, createErrorResponse } from "@/lib/http/api-handler";
 import { demoSessionSchema } from "@/lib/validators/auth.schema";
 import { DEMO_PERSONAS } from "@/lib/auth/server-auth";
-import { attachSessionCookie, signSessionToken } from "@/lib/auth/session";
+import { attachAccountSessionCookies, signSessionToken } from "@/lib/auth/session";
 import { isDemoAuthEnabled } from "@/lib/mock/utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
@@ -82,6 +82,6 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     },
     { status: 200 }
   );
-  attachSessionCookie(res, token);
+  await attachAccountSessionCookies(res, req, token, persona.id, isDemoAuthEnabled());
   return res;
 });

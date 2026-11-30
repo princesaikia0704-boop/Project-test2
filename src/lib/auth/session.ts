@@ -4,12 +4,14 @@
  * Zero trust: never reads unsigned mock_* cookies or client x-user-* headers.
  */
 
-import type { NextResponse } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 export type UserRole = "EMPLOYEE" | "MANAGER" | "ADMIN";
 
 export const SESSION_COOKIE_NAME = "office_store_session";
+export const ACCOUNTS_COOKIE_NAME = "office_store_accounts";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+const MAX_SAVED_ACCOUNTS = 5;
 
 export interface SessionPayload {
   sub: string; // user UUID
@@ -177,8 +179,105 @@ export function attachSessionCookie(res: NextResponse, token: string): void {
   res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(SESSION_TTL_SECONDS));
 }
 
-export function clearSessionCookies(res: NextResponse): void {
+export function parseAccountTokenCookie(rawValue: string | undefined | null): string[] {
+  if (!rawValue || typeof rawValue !== "string") return [];
+  try {
+    const parsed = JSON.parse(rawValue);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t): t is string => typeof t === "string" && t.length > 0)
+      .slice(0, MAX_SAVED_ACCOUNTS);
+  } catch {
+    return [];
+  }
+}
+
+export async function verifyAccountTokens(
+  rawCookieValue: string | undefined | null,
+  allowDemo: boolean
+): Promise<{ token: string; payload: SessionPayload }[]> {
+  const rawTokens = parseAccountTokenCookie(rawCookieValue);
+  const verified: { token: string; payload: SessionPayload }[] = [];
+  const seenSubs = new Set<string>();
+
+  for (const token of rawTokens) {
+    const payload = await verifySessionToken(token);
+    if (!payload) continue;
+    if (payload.demo && !allowDemo) continue;
+    if (seenSubs.has(payload.sub)) continue;
+    seenSubs.add(payload.sub);
+    verified.push({ token, payload });
+  }
+
+  return verified;
+}
+
+export function setSavedAccountsCookie(res: NextResponse, tokens: string[]): void {
+  const trimmed = tokens.slice(0, MAX_SAVED_ACCOUNTS);
+  if (trimmed.length === 0) {
+    res.cookies.set(ACCOUNTS_COOKIE_NAME, "", getSessionCookieOptions(0));
+    return;
+  }
+  res.cookies.set(
+    ACCOUNTS_COOKIE_NAME,
+    JSON.stringify(trimmed),
+    getSessionCookieOptions(SESSION_TTL_SECONDS)
+  );
+}
+
+export async function attachAccountSessionCookies(
+  res: NextResponse,
+  req: NextRequest,
+  newToken: string,
+  newSub: string,
+  allowDemo: boolean
+): Promise<void> {
+  attachSessionCookie(res, newToken);
+
+  const existing = await verifyAccountTokens(
+    req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value,
+    allowDemo
+  );
+
+  const currentToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const merged: { token: string; sub: string }[] = [{ token: newToken, sub: newSub }];
+  const seen = new Set<string>([newSub]);
+
+  for (const entry of existing) {
+    if (!seen.has(entry.payload.sub)) {
+      seen.add(entry.payload.sub);
+      merged.push({ token: entry.token, sub: entry.payload.sub });
+    }
+  }
+
+  // Backfill previous active single-cookie session if ACCOUNTS_COOKIE_NAME wasn't initialized yet
+  if (currentToken) {
+    const currentPayload = await verifySessionToken(currentToken);
+    if (
+      currentPayload &&
+      (!currentPayload.demo || allowDemo) &&
+      !seen.has(currentPayload.sub)
+    ) {
+      seen.add(currentPayload.sub);
+      merged.push({ token: currentToken, sub: currentPayload.sub });
+    }
+  }
+
+  setSavedAccountsCookie(
+    res,
+    merged.slice(0, MAX_SAVED_ACCOUNTS).map((m) => m.token)
+  );
+}
+
+export function clearSessionCookies(
+  res: NextResponse,
+  options: { clearAllAccounts?: boolean } = {}
+): void {
+  const { clearAllAccounts = true } = options;
   res.cookies.set(SESSION_COOKIE_NAME, "", getSessionCookieOptions(0));
+  if (clearAllAccounts) {
+    res.cookies.set(ACCOUNTS_COOKIE_NAME, "", getSessionCookieOptions(0));
+  }
   // Clear legacy mock cookies if any exist in older browsers
   for (const legacyName of ["mock_persona", "mock_user_role", "mock_token"]) {
     res.cookies.set(legacyName, "", {

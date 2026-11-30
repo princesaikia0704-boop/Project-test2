@@ -10,6 +10,10 @@ import {
   User as UserIcon,
   LogIn,
   Sparkles,
+  UserPlus,
+  Check,
+  X,
+  Users,
 } from "lucide-react";
 
 interface PersonaSwitcherProps {
@@ -26,6 +30,16 @@ interface SessionUser {
   authProvider: "clerk" | "session" | "demo";
 }
 
+interface SavedAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: "EMPLOYEE" | "MANAGER" | "ADMIN";
+  departmentId: string;
+  authProvider: "session" | "demo";
+  isActive: boolean;
+}
+
 const DEMO_PERSONAS = [
   { id: "user-alice-emp", name: "Alice Vance", role: "EMPLOYEE", department: "Engineering", targetPath: "/" },
   { id: "user-bob-emp", name: "Bob Miller", role: "EMPLOYEE", department: "Marketing", targetPath: "/" },
@@ -33,8 +47,20 @@ const DEMO_PERSONAS = [
   { id: "user-dave-adm", name: "Dave Vance", role: "ADMIN", department: "Operations", targetPath: "/admin" },
 ];
 
+function getInitials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("") || "U"
+  );
+}
+
 export function PersonaSwitcher({ variant = "light", collapsed = false }: PersonaSwitcherProps) {
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
   const [demoModeEnabled, setDemoModeEnabled] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -48,10 +74,14 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
       .then((data) => {
         if (!active || !data) return;
         setUser(data.authenticated ? data.user : null);
+        setSavedAccounts(Array.isArray(data.accounts) ? data.accounts : []);
         setDemoModeEnabled(Boolean(data.demoModeEnabled));
       })
       .catch(() => {
-        if (active) setUser(null);
+        if (active) {
+          setUser(null);
+          setSavedAccounts([]);
+        }
       })
       .finally(() => {
         if (active) setIsLoaded(true);
@@ -72,12 +102,56 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  const handleLogout = async () => {
+  const handleLogout = async (clearAll = false) => {
     setIsBusy(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(clearAll ? { all: true } : {}),
+      });
     } finally {
       window.location.assign("/login");
+    }
+  };
+
+  const handleSwitchAccount = async (account: SavedAccount) => {
+    if (account.isActive || isBusy) return;
+    setIsBusy(true);
+    try {
+      const res = await fetch("/api/auth/switch-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: account.id }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const role = data?.user?.role || account.role;
+        setIsOpen(false);
+        window.location.assign(role === "ADMIN" || role === "MANAGER" ? "/admin" : "/");
+      } else {
+        setSavedAccounts((prev) => prev.filter((a) => a.id !== account.id));
+      }
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleRemoveSavedAccount = async (e: React.MouseEvent, accountId: string) => {
+    e.stopPropagation();
+    if (isBusy) return;
+    setIsBusy(true);
+    try {
+      const res = await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: accountId }),
+      });
+      if (res.ok) {
+        setSavedAccounts((prev) => prev.filter((a) => a.id !== accountId));
+      }
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -126,17 +200,14 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
     );
   }
 
-  const initials = user.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || "")
-    .join("") || "U";
+  const initials = getInitials(user.name);
+  const otherAccounts = savedAccounts.filter((a) => a.id !== user.id);
 
   return (
     <div ref={containerRef} className="relative">
       <button
         type="button"
+        data-testid="account-switcher-trigger"
         onClick={() => setIsOpen((o) => !o)}
         className={`flex items-center gap-2.5 rounded-xl border transition ${
           collapsed ? "p-1.5 justify-center w-full" : "px-3 py-1.5"
@@ -166,16 +237,21 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
 
       {isOpen && (
         <div
-          className={`absolute z-50 mt-2 w-64 rounded-xl border shadow-xl p-2 space-y-1.5 ${
+          className={`absolute z-50 mt-2 w-72 rounded-xl border shadow-xl p-2 space-y-1.5 ${
             isDark
               ? "left-0 bottom-full mb-2 bg-slate-900 border-slate-700 text-slate-200"
               : "right-0 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200"
           }`}
         >
           <div className="px-2.5 py-2 border-b border-slate-200 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <UserIcon className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-              <p className="text-xs font-bold truncate">{user.name}</p>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <UserIcon className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <p className="text-xs font-bold truncate">{user.name}</p>
+              </div>
+              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
+                Active
+              </span>
             </div>
             <p className="text-[11px] opacity-70 truncate mt-0.5">{user.email}</p>
           </div>
@@ -200,6 +276,64 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
             <span>Storefront Catalog</span>
           </Link>
 
+          {/* Multi-Account Switcher Section */}
+          <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
+            <div className="px-2.5 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider opacity-60">
+              <span className="flex items-center gap-1.5">
+                <Users className="w-3 h-3" />
+                Switch Account ({Math.max(1, savedAccounts.length)})
+              </span>
+            </div>
+
+            {otherAccounts.map((acc) => (
+              <div
+                key={acc.id}
+                className="flex items-center gap-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition pr-1"
+              >
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  data-testid={`switch-account-${acc.id}`}
+                  onClick={() => handleSwitchAccount(acc)}
+                  className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 text-left disabled:opacity-50"
+                >
+                  <span className="w-6 h-6 rounded-md bg-indigo-500/20 text-indigo-500 dark:text-indigo-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                    {getInitials(acc.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-semibold truncate">{acc.name}</span>
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 shrink-0">
+                        {acc.role}
+                      </span>
+                    </div>
+                    <p className="text-[10px] opacity-65 truncate">{acc.email}</p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={(e) => handleRemoveSavedAccount(e, acc.id)}
+                  title={`Sign out ${acc.name}`}
+                  aria-label={`Sign out ${acc.name}`}
+                  className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+
+            <Link
+              href="/login?add_account=1"
+              data-testid="add-account-link"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Add another account</span>
+            </Link>
+          </div>
+
           {demoModeEnabled && (
             <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
               <div className="px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-500">
@@ -218,22 +352,39 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
                       : "hover:bg-slate-100 dark:hover:bg-slate-800"
                   }`}
                 >
-                  <span className="truncate">{p.name}</span>
+                  <span className="truncate flex items-center gap-1.5">
+                    {user.id === p.id && <Check className="w-3 h-3" />}
+                    {p.name}
+                  </span>
                   <span className="text-[10px] font-bold opacity-75">{p.role}</span>
                 </button>
               ))}
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-rose-500 hover:bg-rose-500/10 transition border-t border-slate-200 dark:border-slate-800"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
-          </button>
+          <div className="pt-1 border-t border-slate-200 dark:border-slate-800 space-y-0.5">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => handleLogout(false)}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-rose-500 hover:bg-rose-500/10 transition"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+
+            {savedAccounts.length > 1 && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleLogout(true)}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition"
+              >
+                <LogOut className="w-3 h-3" />
+                <span>Sign Out All Accounts</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

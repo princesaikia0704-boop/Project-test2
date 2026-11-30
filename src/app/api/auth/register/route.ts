@@ -4,9 +4,9 @@ import { eq } from "drizzle-orm";
 import { withApiReliability, createErrorResponse } from "@/lib/http/api-handler";
 import { registerSchema } from "@/lib/validators/auth.schema";
 import { hashPassword } from "@/lib/auth/password";
-import { attachSessionCookie, signSessionToken } from "@/lib/auth/session";
+import { attachAccountSessionCookies, signSessionToken } from "@/lib/auth/session";
 import { db, schema, mockDataStore } from "@/lib/db";
-import { isDatabaseMocked } from "@/lib/mock/utils";
+import { isDatabaseMocked, isDemoAuthEnabled } from "@/lib/mock/utils";
 import { normalizeDepartmentUuid } from "@/lib/utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
@@ -102,7 +102,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
       },
       { status: 201 }
     );
-    attachSessionCookie(res, token);
+    await attachAccountSessionCookies(res, req, token, created.id, isDemoAuthEnabled());
     return res;
   }
 
@@ -203,6 +203,6 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     },
     { status: 201 }
   );
-  attachSessionCookie(res, token);
+  await attachAccountSessionCookies(res, req, token, created.id, isDemoAuthEnabled());
   return res;
 });

@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiReliability, getRequestAuth } from "@/lib/http/api-handler";
 import { isClerkConfigured, isDemoAuthEnabled } from "@/lib/mock/utils";
+import { resolveSavedAccounts } from "@/lib/auth/server-auth";
 
 export const GET = withApiReliability(async (req: NextRequest) => {
   const user = await getRequestAuth(req);
+  const accounts = await resolveSavedAccounts(req, user?.id ?? null);
+
   return NextResponse.json(
     {
       authenticated: Boolean(user),
@@ -17,6 +20,7 @@ export const GET = withApiReliability(async (req: NextRequest) => {
             authProvider: user.authProvider,
           }
         : null,
+      accounts,
       clerkEnabled: isClerkConfigured(),
       demoModeEnabled: isDemoAuthEnabled(),
     },

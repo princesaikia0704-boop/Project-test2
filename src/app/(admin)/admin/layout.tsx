@@ -29,7 +29,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [collapsed, setCollapsed] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const { companyName, logoUrl } = useBranding();
-  const safeLogoUrl = sanitizeSafeUrl(logoUrl);
+  const safeLogoUrl = sanitizeSafeUrl(logoUrl, { allowDataImage: true });
   const [logoError, setLogoError] = useState(false);
   const [authState, setAuthState] = useState<"checking" | "authorized" | "unauthorized">("checking");
 

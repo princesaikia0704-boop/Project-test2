@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
 import Link from "next/link";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
 import { useCheckout } from "@/hooks/useCheckout";
@@ -107,7 +107,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               {/* Line Items List */}
               <div className="space-y-3">
                 {items.map(({ product, quantity }) => {
-                  const safeImageUrl = sanitizeSafeUrl(product.imageUrl);
+                  const safeImageUrl = sanitizeSafeUrl(product.imageUrl, { allowDataImage: true });
                   return (
                   <div
                     key={product.id}
@@ -115,7 +115,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   >
                     <div className="relative w-14 h-14 rounded bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0">
                       {safeImageUrl ? (
-                        <Image
+                        <SafeImage
                           src={safeImageUrl}
                           alt={product.name}
                           fill

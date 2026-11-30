@@ -493,6 +493,29 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
 }));
 
 // =============================================================================
+// 10. UPLOADED IMAGES TABLE (Serverless-safe media storage fallback)
+// =============================================================================
+export const uploadedImages = pgTable(
+  "uploaded_images",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    filename: varchar("filename", { length: 255 }).notNull(),
+    mimeType: varchar("mime_type", { length: 64 }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    dataBase64: text("data_base64").notNull(),
+    uploadedByUserId: uuid("uploaded_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("uploaded_images_filename_idx").on(table.filename),
+  ]
+);
+
+// =============================================================================
 // INFERRED TYPES
 // =============================================================================
 
@@ -525,3 +548,6 @@ export type NewAuditLog = typeof auditLogs.$inferInsert;
 
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type NewPasswordResetToken = typeof passwordResetTokens.$inferInsert;
+
+export type UploadedImage = typeof uploadedImages.$inferSelect;
+export type NewUploadedImage = typeof uploadedImages.$inferInsert;

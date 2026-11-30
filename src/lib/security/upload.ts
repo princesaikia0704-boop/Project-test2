@@ -107,7 +107,13 @@ export function validateImageUpload(
     };
   }
 
-  if (!ALLOWED_IMAGE_MIME_TYPES.includes(declaredMimeType as AllowedImageMime)) {
+  const normalizedMime = declaredMimeType
+    ? declaredMimeType.trim().toLowerCase() === "image/jpg"
+      ? "image/jpeg"
+      : declaredMimeType.trim().toLowerCase()
+    : "";
+
+  if (!ALLOWED_IMAGE_MIME_TYPES.includes(normalizedMime as AllowedImageMime)) {
     return {
       ok: false,
       reason: "Unsupported MIME type. Allowed: image/png, image/jpeg, image/webp, image/gif",
@@ -122,7 +128,7 @@ export function validateImageUpload(
     };
   }
 
-  if (detectedMime !== declaredMimeType || EXT_TO_EXPECTED_MIME[ext] !== detectedMime) {
+  if (detectedMime !== normalizedMime || EXT_TO_EXPECTED_MIME[ext] !== detectedMime) {
     return {
       ok: false,
       reason: "File signature does not match declared extension or MIME type",

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { Product } from "@/lib/db/schema";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import { ShoppingCart, Plus, Minus, PackageCheck, AlertCircle, XCircle } from "lucide-react";
@@ -15,7 +15,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const safeImageUrl = sanitizeSafeUrl(product.imageUrl);
+  const safeImageUrl = sanitizeSafeUrl(product.imageUrl, { allowDataImage: true });
 
   const isOutOfStock = product.stockQuantity <= 0;
   const isLowStock =
@@ -52,7 +52,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
       {/* Product Image & Stock Badge Overlay */}
       <div className="relative aspect-square w-full mb-3 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
         {safeImageUrl && !imageError ? (
-          <Image
+          <SafeImage
             src={safeImageUrl}
             alt={product.name}
             fill

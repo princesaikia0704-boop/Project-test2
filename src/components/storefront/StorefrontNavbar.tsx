@@ -14,7 +14,7 @@ export const StorefrontNavbar: React.FC = () => {
   const pathname = usePathname();
   const { totalItemCount, isDrawerOpen, openDrawer, closeDrawer } = useCart();
   const { companyName, logoUrl } = useBranding();
-  const safeLogoUrl = sanitizeSafeUrl(logoUrl);
+  const safeLogoUrl = sanitizeSafeUrl(logoUrl, { allowDataImage: true });
   const [logoError, setLogoError] = useState(false);
 
   useEffect(() => {

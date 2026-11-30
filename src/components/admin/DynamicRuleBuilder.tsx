@@ -91,20 +91,10 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     clearError();
   }, [currentConfig]);
 
-  // Handle local image file upload
+  // Handle local image file upload (validation + error reporting handled in useImageUpload)
   const handleLocalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const allowedTypes = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-    if (!allowedTypes.includes(file.type.toLowerCase())) {
-      e.target.value = "";
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      e.target.value = "";
-      return;
-    }
 
     const uploadedUrl = await uploadImage(file);
     if (uploadedUrl) {
@@ -445,8 +435,9 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               <div className="flex items-center gap-3 min-w-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
+                  key={logoUrl.trim()}
                   data-testid="rule-builder-logo-preview"
-                  src={sanitizeSafeUrl(logoUrl.trim()) || ""}
+                  src={sanitizeSafeUrl(logoUrl.trim(), { allowDataImage: true }) || ""}
                   alt="Logo preview"
                   className="w-10 h-10 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 shrink-0"
                   onError={(e) => {

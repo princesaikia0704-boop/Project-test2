@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
+import { useImageUpload } from "@/hooks/useImageUpload";
 import { Product, Category } from "@/lib/db/schema";
 import {
   Search,
@@ -100,8 +101,12 @@ export default function CatalogPage() {
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Image upload state
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const {
+    isUploading,
+    uploadError,
+    uploadImage,
+    clearError: clearUploadError,
+  } = useImageUpload();
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -173,7 +178,7 @@ export default function CatalogPage() {
       ...defaultProductForm,
       categoryId: categories[0]?.id || "",
     });
-    setUploadError(null);
+    clearUploadError();
     setShowProductModal(true);
   };
 
@@ -188,7 +193,7 @@ export default function CatalogPage() {
       imageUrl: product.imageUrl || "",
       isActive: product.isActive,
     });
-    setUploadError(null);
+    clearUploadError();
     setShowProductModal(true);
   };
 
@@ -387,33 +392,11 @@ export default function CatalogPage() {
       .replace(/^-|-$/g, "");
   };
 
-  // Image upload handler
+  // Image upload handler (shared validation & upload hook)
   const handleImageUpload = async (file: File) => {
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    if (!allowedTypes.includes(file.type.toLowerCase())) {
-      setUploadError("Unsupported image format. Please use JPEG, PNG, WebP, or GIF.");
-      return;
-    }
-    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
-      setUploadError("Image must be between 1 byte and 5 MB.");
-      return;
-    }
-
-    setUploadError(null);
-    setIsUploading(true);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/admin/upload", { method: "POST", body: form });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || data.error || "Upload failed");
-      const safeUrl = sanitizeSafeUrl(data.url, { allowRelative: true });
-      if (!safeUrl) throw new Error("Invalid image URL returned by server");
+    const safeUrl = await uploadImage(file);
+    if (safeUrl) {
       setProductForm((prev) => ({ ...prev, imageUrl: safeUrl }));
-    } catch (err: any) {
-      setUploadError(err.message || "Upload failed");
-    } finally {
-      setIsUploading(false);
     }
   };
 
@@ -567,9 +550,9 @@ export default function CatalogPage() {
                       >
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
-                            {sanitizeSafeUrl(product.imageUrl) ? (
+                            {sanitizeSafeUrl(product.imageUrl, { allowDataImage: true }) ? (
                               <img
-                                src={sanitizeSafeUrl(product.imageUrl) || ""}
+                                src={sanitizeSafeUrl(product.imageUrl, { allowDataImage: true }) || ""}
                                 alt={product.name}
                                 className="w-10 h-10 rounded-lg object-cover bg-slate-100 dark:bg-slate-800"
                               />
@@ -873,10 +856,10 @@ export default function CatalogPage() {
                 </label>
 
                 {/* Preview strip — shown when a valid image URL exists */}
-                {sanitizeSafeUrl(productForm.imageUrl) && (
+                {sanitizeSafeUrl(productForm.imageUrl, { allowDataImage: true }) && (
                   <div className="flex items-center gap-3 mb-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                     <img
-                      src={sanitizeSafeUrl(productForm.imageUrl) || ""}
+                      src={sanitizeSafeUrl(productForm.imageUrl, { allowDataImage: true }) || ""}
                       alt="Preview"
                       className="w-14 h-14 rounded-lg object-cover bg-slate-200 dark:bg-slate-700 shrink-0"
                     />
@@ -923,7 +906,7 @@ export default function CatalogPage() {
                       <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
                         Drop image here or <span className="text-indigo-600 dark:text-indigo-400 underline">browse</span>
                       </p>
-                      <p className="text-[10px] text-slate-400">JPEG, PNG, WebP, GIF · Max 5 MB</p>
+                      <p className="text-[10px] text-slate-400">JPEG, PNG, WebP, GIF · Max 4 MB</p>
                     </>
                   )}
                   <input
@@ -952,7 +935,10 @@ export default function CatalogPage() {
                     type="text"
                     data-testid="product-image-input"
                     value={productForm.imageUrl}
-                    onChange={(e) => setProductForm({ ...productForm, imageUrl: e.target.value })}
+                    onChange={(e) => {
+                      setProductForm({ ...productForm, imageUrl: e.target.value });
+                      clearUploadError();
+                    }}
                     placeholder="Or paste an image URL / /uploads/filename.jpg"
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:focus:ring-indigo-500"
                   />

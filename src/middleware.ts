@@ -77,6 +77,7 @@ function isPublicPath(pathname: string): boolean {
     pathname === "/api/health" ||
     pathname === "/api/products" ||
     pathname.startsWith("/api/products/") ||
+    pathname.startsWith("/api/uploads/") ||
     pathname === "/login" ||
     pathname.startsWith("/login/") ||
     pathname.startsWith("/api/auth/") ||

@@ -14,7 +14,7 @@ export function buildContentSecurityPolicy(): string {
     `script-src 'self' 'unsafe-inline' ${clerkOrigin}`.trim(),
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://img.clerk.com https://images.unsplash.com https://*.r2.cloudflarestorage.com https://pub-*.r2.dev",
+    "img-src 'self' data: blob: https:",
     `connect-src 'self' ${clerkOrigin} https://*.r2.cloudflarestorage.com`.trim(),
     "frame-src 'self' https://*.clerk.accounts.dev https://*.clerk.com",
     "frame-ancestors 'none'",

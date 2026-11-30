@@ -9,7 +9,7 @@ const CANONICAL_FILENAME_REGEX =
 
 export async function GET(
   _req: NextRequest,
-  context: { params: Promise<{ filename: string }> | { filename: string } }
+  context: { params: Promise<{ filename: string }> }
 ): Promise<NextResponse> {
   const params = await context.params;
   const filename = params?.filename?.trim() || "";

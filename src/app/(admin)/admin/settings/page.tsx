@@ -18,17 +18,12 @@ import {
   Moon,
   Palette,
   Bell,
-  Shield,
-  Download,
-  Database,
-  Sparkles,
   Check,
   Sliders,
   Layers,
   Mail,
   Save,
   Send,
-  Upload,
 } from "lucide-react";
 
 interface StoreConfig {
@@ -42,14 +37,13 @@ interface StoreConfig {
   weekly_digest_enabled?: boolean;
 }
 
-type SettingsTab = "appearance" | "rules" | "notifications" | "system";
+type SettingsTab = "appearance" | "rules" | "notifications";
 type ThemeMode = "light" | "dark";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("appearance");
 
-  // Role & Developer Site Detection
-  const [isDeveloper, setIsDeveloper] = useState(false);
+  // Role Detection
   const [userRole, setUserRole] = useState<string>("MANAGER");
 
   // Store Config State
@@ -75,42 +69,26 @@ export default function SettingsPage() {
   const [lowStockAlerts, setLowStockAlerts] = useState(true);
   const [weeklyDigest, setWeeklyDigest] = useState(true);
 
-  // System & Action Feedback
-  const [systemFeedback, setSystemFeedback] = useState<string | null>(null);
-  const [isResetting, setIsResetting] = useState(false);
-
-  // Detect Persona & Role for Developer Site gating
+  // Detect authenticated role for page header badge
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const checkDeveloperRole = async () => {
+    const loadUserRole = async () => {
       try {
         const res = await fetch("/api/auth/me");
         if (!res.ok) {
           setUserRole("MANAGER");
-          setIsDeveloper(false);
-          setActiveTab((curr) => (curr === "system" ? "appearance" : curr));
           return;
         }
         const data = await res.json();
         const role = String(data?.user?.role || "").toUpperCase();
-        const effectiveRole = role || "EMPLOYEE";
-        setUserRole(effectiveRole);
-
-        // System & Maintenance section is strictly restricted to server-authenticated ADMIN
-        const isDev = Boolean(data?.authenticated) && effectiveRole === "ADMIN";
-        setIsDeveloper(isDev);
-
-        if (!isDev) {
-          setActiveTab((curr) => (curr === "system" ? "appearance" : curr));
-        }
+        setUserRole(role || "EMPLOYEE");
       } catch {
-        setIsDeveloper(false);
-        setActiveTab((curr) => (curr === "system" ? "appearance" : curr));
+        setUserRole("MANAGER");
       }
     };
 
-    checkDeveloperRole();
+    loadUserRole();
   }, []);
 
   // Initialize Theme from localStorage / DOM on mount
@@ -394,111 +372,6 @@ export default function SettingsPage() {
     }
   };
 
-  // Download System JSON Backup
-  const handleExportBackup = async () => {
-    try {
-      const [prodRes, catRes, configRes, auditRes] = await Promise.all([
-        fetch("/api/admin/products"),
-        fetch("/api/admin/categories"),
-        fetch("/api/admin/store-config"),
-        fetch("/api/admin/audit-logs?limit=100"),
-      ]);
-
-      const [productsData, categoriesData, configData, auditData] = await Promise.all([
-        prodRes.json(),
-        catRes.json(),
-        configRes.json(),
-        auditRes.json(),
-      ]);
-
-      const backupPayload = {
-        exportedAt: new Date().toISOString(),
-        version: "1.0",
-        environment: "Phase 1 - In-Memory Mock",
-        storeConfig: configData?.config || config,
-        products: productsData?.products || [],
-        categories: categoriesData?.categories || [],
-        recentAuditLogs: auditData?.logs || [],
-      };
-
-      const blob = new Blob([JSON.stringify(backupPayload, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `office-store-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      setSystemFeedback("Backup successfully downloaded!");
-      setTimeout(() => setSystemFeedback(null), 4000);
-    } catch (err) {
-      console.error("Failed to generate backup", err);
-      setSystemFeedback("Backup generation failed.");
-      setTimeout(() => setSystemFeedback(null), 4000);
-    }
-  };
-
-  // Restore System JSON Backup
-  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const text = await file.text();
-      const backup = JSON.parse(text);
-
-      if (!backup.storeConfig && !backup.products) {
-        setSystemFeedback("Invalid backup format: missing configuration or catalog data.");
-        setTimeout(() => setSystemFeedback(null), 4000);
-        return;
-      }
-
-      if (backup.storeConfig) {
-        await fetch("/api/admin/store-config", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(backup.storeConfig),
-        });
-      }
-
-      setSystemFeedback("System snapshot restored successfully! Configuration refreshed.");
-      fetchConfig();
-    } catch (err) {
-      console.error("Failed to restore backup", err);
-      setSystemFeedback("Failed to restore backup file.");
-    } finally {
-      setTimeout(() => setSystemFeedback(null), 4000);
-      e.target.value = "";
-    }
-  };
-
-  // Reset Demo Seed Data
-  const handleResetDemoData = async () => {
-    if (!window.confirm("Are you sure you want to reset all mock data to the original seed state? Your recent custom additions will be refreshed.")) {
-      return;
-    }
-
-    setIsResetting(true);
-    try {
-      const res = await fetch("/api/admin/seed", { method: "POST" });
-      if (res.ok) {
-        setSystemFeedback("Database reset and re-seeded successfully!");
-        fetchConfig();
-      } else {
-        setSystemFeedback("Reset failed.");
-      }
-    } catch {
-      setSystemFeedback("Reset failed.");
-    } finally {
-      setIsResetting(false);
-      setTimeout(() => setSystemFeedback(null), 4000);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -507,13 +380,11 @@ export default function SettingsPage() {
           <h1 className="text-2xl font-black text-ui-ink flex items-center gap-2.5">
             <span>Settings & Preferences</span>
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border">
-              {isDeveloper ? "Developer Console" : "Manager Preferences"}
+              {userRole === "ADMIN" ? "Admin Settings" : "Manager Preferences"}
             </span>
           </h1>
           <p className="text-xs text-ui-muted mt-0.5">
-            {isDeveloper
-              ? "Configure display themes, order approval thresholds, email alerts, and data maintenance."
-              : "Configure display themes, order approval thresholds, and email alerts."}
+            Configure display themes, order approval thresholds, and email alerts.
           </p>
         </div>
 
@@ -585,34 +456,7 @@ export default function SettingsPage() {
           <Bell className="w-3.5 h-3.5" />
           <span>Notifications</span>
         </button>
-        {/* System & Maintenance — strictly restricted to Developer Site */}
-        {isDeveloper && (
-          <button
-            type="button"
-            data-testid="tab-system"
-            onClick={() => setActiveTab("system")}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-              activeTab === "system"
-                ? "bg-ui-card text-ui-ink shadow-sm border border-ui-border"
-                : "border border-transparent text-ui-muted hover:text-ui-ink"
-            }`}
-          >
-            <Database className="w-3.5 h-3.5 text-ui-accent" />
-            <span>System & Maintenance</span>
-            <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border">
-              Dev Only
-            </span>
-          </button>
-        )}
       </div>
-
-      {/* Global Feedback Banner */}
-      {systemFeedback && (
-        <div className="p-3 border rounded-xl text-xs font-medium flex items-center gap-2 ui-badge-success">
-          <Sparkles className="w-4 h-4 shrink-0" />
-          <span>{systemFeedback}</span>
-        </div>
-      )}
 
       {/* ========================================================================= */}
       {/* TAB 1: APPEARANCE & THEMES                                               */}
@@ -1002,164 +846,6 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 4: SYSTEM & MAINTENANCE (DEVELOPER SITE ONLY)                         */}
-      {/* ========================================================================= */}
-      {activeTab === "system" && isDeveloper && (
-        <div className="space-y-6">
-          {/* Developer Site Notice */}
-          <div className="p-3.5 bg-ui-accent-soft/65 border border-ui-accent-soft-border rounded-xl text-xs text-ui-ink flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-ui-accent text-ui-accent-ink flex items-center justify-center shrink-0">
-                <Shield className="w-4 h-4" />
-              </div>
-              <div>
-                <span className="font-bold block">Developer Console Restricted</span>
-                <span className="text-[11px] text-ui-accent-soft-ink">
-                  This section is exclusive to the Developer / Admin panel. It controls raw database operations, environment configurations, and JSON backups.
-                </span>
-              </div>
-            </div>
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-ui-card/70 text-ui-accent-soft-ink border border-ui-accent-soft-border shrink-0">
-              Developer Site Only
-            </span>
-          </div>
-
-          {/* Environment Status Card */}
-          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-4">
-            <h2 className="text-base font-bold text-ui-ink flex items-center gap-2">
-              <Shield className="w-4 h-4 text-emerald-500" />
-              Runtime & Deployment State
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-lg bg-ui-subtle border border-ui-border">
-                <span className="text-[10px] uppercase font-bold text-ui-muted block mb-0.5">Database Mode</span>
-                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  In-Memory Mock Store
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-lg bg-ui-subtle border border-ui-border">
-                <span className="text-[10px] uppercase font-bold text-ui-muted block mb-0.5">Active Currency</span>
-                <span className="text-xs font-bold text-ui-ink">
-                  INR — Indian Rupees (₹)
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-lg bg-ui-subtle border border-ui-border">
-                <span className="text-[10px] uppercase font-bold text-ui-muted block mb-0.5">Auth Engine</span>
-                <span className="text-xs font-bold text-ui-accent">
-                  Role Cookie Persona Matrix
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Backup & Export Data */}
-          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-ui-ink flex items-center gap-2">
-                <Download className="w-4 h-4 text-ui-accent" />
-                Export System Snapshot (JSON)
-              </h3>
-              <p className="text-xs text-ui-muted mt-0.5 max-w-xl">
-                Download a complete, offline JSON archive containing all products, categories, current store configuration, and recent audit logs.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              data-testid="export-backup-btn"
-              onClick={handleExportBackup}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition shrink-0 shadow-sm"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download Backup
-            </button>
-          </div>
-
-          {/* Restore & Import Data */}
-          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-ui-ink flex items-center gap-2">
-                <Upload className="w-4 h-4 text-ui-accent" />
-                Restore System Snapshot (JSON)
-              </h3>
-              <p className="text-xs text-ui-muted mt-0.5 max-w-xl">
-                Upload a previously saved JSON snapshot archive (e.g. from Downloads) to quickly reload your store configuration, rules, and branding settings.
-              </p>
-            </div>
-
-            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink text-xs font-semibold shadow-sm transition cursor-pointer shrink-0">
-              <Upload className="w-3.5 h-3.5" />
-              <span>Choose Snapshot JSON</span>
-              <input
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                data-testid="import-backup-input"
-                onChange={handleImportBackup}
-              />
-            </label>
-          </div>
-
-          {/* Danger Zone: Reset Mock Seed State */}
-          <div className="bg-ui-card rounded-xl border border-rose-200 dark:border-rose-900/60 shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-rose-700 dark:text-rose-400 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4" />
-                Reset Store to Clean Seed State
-              </h3>
-              <p className="text-xs text-ui-muted mt-0.5 max-w-xl">
-                Re-seeds the in-memory database with the default products, categories, sample orders, and original audit logs.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              data-testid="reset-seed-data-btn"
-              onClick={handleResetDemoData}
-              disabled={isResetting}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm transition disabled:opacity-50 shrink-0"
-            >
-              {isResetting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Resetting…</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Reset Demo Data</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Access Denied Fallback for Non-Developer accessing Tab 4 */}
-      {activeTab === "system" && !isDeveloper && (
-        <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-8 text-center max-w-lg mx-auto my-6 space-y-3">
-          <div className="w-12 h-12 rounded-full bg-ui-subtle border border-ui-border flex items-center justify-center text-ui-muted mx-auto">
-            <Shield className="w-6 h-6" />
-          </div>
-          <h3 className="text-sm font-bold text-ui-ink">Developer Site Only</h3>
-          <p className="text-xs text-ui-muted">
-            The System & Maintenance section is restricted to the Developer / Admin panel. Switch to Dave Administrator in the sidebar to access system backups and database maintenance.
-          </p>
-          <button
-            type="button"
-            onClick={() => setActiveTab("appearance")}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition shadow-sm"
-          >
-            Return to Appearance
-          </button>
         </div>
       )}
     </div>

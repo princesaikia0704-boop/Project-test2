@@ -417,9 +417,9 @@ export default function CatalogPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
-        <h1 className="text-2xl font-black text-slate-900 dark:text-white">Catalog Management</h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+      <div className="border-b border-ui-border pb-4">
+        <h1 className="text-2xl font-black text-ui-ink">Catalog Management</h1>
+        <p className="text-xs text-ui-muted mt-0.5">
           Manage products, categories, pricing and stock levels.
         </p>
       </div>
@@ -430,8 +430,8 @@ export default function CatalogPage() {
           data-testid="catalog-feedback"
           className={`p-3 rounded-lg text-xs font-medium border ${
             feedback.type === "success"
-              ? "bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300"
-              : "bg-red-50 dark:bg-rose-950/60 border-red-200 dark:border-rose-800 text-red-800 dark:text-rose-300"
+              ? "ui-badge-success"
+              : "ui-badge-danger"
           }`}
         >
           {feedback.message}
@@ -439,15 +439,15 @@ export default function CatalogPage() {
       )}
 
       {/* Tab Switcher */}
-      <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 rounded-lg p-1 w-fit border border-transparent dark:border-slate-800">
+      <div className="flex items-center gap-1 bg-ui-subtle rounded-lg p-1 w-fit border border-ui-border">
         <button
           type="button"
           data-testid="tab-products"
           onClick={() => setActiveTab("products")}
           className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition ${
             activeTab === "products"
-              ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
-              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              ? "bg-ui-card text-ui-ink shadow-sm border border-ui-border"
+              : "text-ui-muted hover:text-ui-ink"
           }`}
         >
           <PackageIcon className="w-4 h-4" />
@@ -459,8 +459,8 @@ export default function CatalogPage() {
           onClick={() => setActiveTab("categories")}
           className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition ${
             activeTab === "categories"
-              ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
-              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              ? "bg-ui-card text-ui-ink shadow-sm border border-ui-border"
+              : "text-ui-muted hover:text-ui-ink"
           }`}
         >
           <Layers className="w-4 h-4" />
@@ -474,21 +474,21 @@ export default function CatalogPage() {
           {/* Toolbar: Search + Filter + Add */}
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ui-muted" />
               <input
                 type="text"
                 data-testid="product-search-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search products..."
-                className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500 transition"
+                className="w-full pl-10 pr-4 py-2 rounded-lg border border-ui-border bg-ui-card text-ui-ink text-sm focus:outline-none focus:ring-2 focus:ring-ui-accent/35 focus:border-ui-accent transition"
               />
             </div>
             <select
               data-testid="product-category-filter"
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500 min-w-[180px]"
+              className="py-2 px-3 rounded-lg border border-ui-border text-sm bg-ui-card text-ui-ink focus:outline-none focus:ring-2 focus:ring-ui-accent/35 focus:border-ui-accent min-w-[180px]"
             >
               <option value="all">All Categories</option>
               {categories.map((cat) => (
@@ -501,7 +501,7 @@ export default function CatalogPage() {
               type="button"
               data-testid="add-product-btn"
               onClick={openAddProduct}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition shrink-0 shadow-sm"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition shrink-0 shadow-sm"
             >
               <Plus className="w-4 h-4" />
               Add Product
@@ -512,41 +512,41 @@ export default function CatalogPage() {
           {isLoadingProducts ? (
             <div className="space-y-3">
               {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="h-16 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                <div key={i} className="h-16 rounded-lg bg-ui-subtle animate-pulse" />
               ))}
             </div>
           ) : products.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center text-slate-400">
-              <PackageX className="w-16 h-16 mx-auto mb-3 text-slate-300 dark:text-slate-600" />
-              <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-1">No products found</h3>
-              <p className="text-xs text-slate-400">
+            <div className="bg-ui-card rounded-xl border border-ui-border p-12 text-center text-ui-muted">
+              <PackageX className="w-16 h-16 mx-auto mb-3 text-ui-muted/60" />
+              <h3 className="text-base font-semibold text-ui-ink mb-1">No products found</h3>
+              <p className="text-xs text-ui-muted">
                 {debouncedQuery || filterCategory !== "all"
                   ? "Try adjusting your search or filters."
                   : "Add your first product to get started."}
               </p>
             </div>
           ) : (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm" data-testid="products-table">
                   <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-left">
-                      <th className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">Product</th>
-                      <th className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">Category</th>
-                      <th className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">Price</th>
-                      <th className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">Stock</th>
-                      <th className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">Status</th>
-                      <th className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300 text-right">
+                    <tr className="bg-ui-subtle border-b border-ui-border text-left">
+                      <th className="px-4 py-3 text-xs font-semibold text-ui-body">Product</th>
+                      <th className="px-4 py-3 text-xs font-semibold text-ui-body">Category</th>
+                      <th className="px-4 py-3 text-xs font-semibold text-ui-body">Price</th>
+                      <th className="px-4 py-3 text-xs font-semibold text-ui-body">Stock</th>
+                      <th className="px-4 py-3 text-xs font-semibold text-ui-body">Status</th>
+                      <th className="px-4 py-3 text-xs font-semibold text-ui-body text-right">
                         Actions
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-ui-divider">
                     {products.map((product) => (
                       <tr
                         key={product.id}
                         data-testid={`product-row-${product.id}`}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
+                        className="hover:bg-ui-subtle/70 transition"
                       >
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
@@ -554,37 +554,37 @@ export default function CatalogPage() {
                               <img
                                 src={sanitizeSafeUrl(product.imageUrl, { allowDataImage: true }) || ""}
                                 alt={product.name}
-                                className="w-10 h-10 rounded-lg object-cover bg-slate-100 dark:bg-slate-800"
+                                className="w-10 h-10 rounded-lg object-cover bg-ui-image border border-ui-divider"
                               />
                             ) : (
-                              <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
+                              <div className="w-10 h-10 rounded-lg bg-ui-image border border-ui-divider flex items-center justify-center text-ui-muted">
                                 <PackageIcon className="w-4 h-4" />
                               </div>
                             )}
                             <div className="min-w-0">
-                              <span className="font-semibold text-slate-900 dark:text-white block truncate max-w-[200px]">
+                              <span className="font-semibold text-ui-ink block truncate max-w-[200px]">
                                 {product.name}
                               </span>
                               {product.sku && (
-                                <span className="text-[10px] text-slate-400 font-mono">
+                                <span className="text-[10px] text-ui-muted font-mono">
                                   SKU: {product.sku}
                                 </span>
                               )}
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
+                        <td className="px-4 py-3 text-xs text-ui-body">
                           {getCategoryName(product.categoryId)}
                         </td>
-                        <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                        <td className="px-4 py-3 font-semibold text-ui-ink tabular-nums">
                           {formatCurrency(product.priceCents)}
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                            className={`inline-flex items-center gap-1 text-xs font-semibold tabular-nums ${
                               product.stockQuantity <= (product.lowStockThreshold ?? 5)
                                 ? "text-red-600 dark:text-red-400"
-                                : "text-slate-700 dark:text-slate-300"
+                                : "text-ui-body"
                             }`}
                           >
                             {product.stockQuantity <= (product.lowStockThreshold ?? 5) && (
@@ -595,10 +595,10 @@ export default function CatalogPage() {
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                               product.isActive
-                                ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700"
+                                ? "ui-badge-success"
+                                : "ui-badge-neutral"
                             }`}
                           >
                             {product.isActive ? "Active" : "Inactive"}
@@ -611,7 +611,7 @@ export default function CatalogPage() {
                               data-testid={`edit-product-${product.id}`}
                               onClick={() => openEditProduct(product)}
                               title="Edit Product"
-                              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition"
+                              className="p-1.5 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
@@ -620,12 +620,12 @@ export default function CatalogPage() {
                               data-testid={`toggle-product-${product.id}`}
                               onClick={() => toggleProductActive(product)}
                               title={product.isActive ? "Deactivate" : "Activate"}
-                              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition"
+                              className="p-1.5 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
                             >
                               {product.isActive ? (
                                 <ToggleRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                               ) : (
-                                <ToggleLeft className="w-4 h-4 text-slate-400" />
+                                <ToggleLeft className="w-4 h-4 text-ui-muted" />
                               )}
                             </button>
                             <button
@@ -633,7 +633,7 @@ export default function CatalogPage() {
                               data-testid={`stock-adjust-${product.id}`}
                               onClick={() => openStockModal(product)}
                               title="Adjust Stock"
-                              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition"
+                              className="p-1.5 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
                             >
                               <ArrowUpDown className="w-3.5 h-3.5" />
                             </button>
@@ -642,7 +642,7 @@ export default function CatalogPage() {
                               data-testid={`delete-product-${product.id}`}
                               onClick={() => setProductToDelete(product)}
                               title="Delete Product"
-                              className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition"
+                              className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-ui-muted hover:text-rose-600 dark:hover:text-rose-400 transition"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -666,7 +666,7 @@ export default function CatalogPage() {
               type="button"
               data-testid="add-category-btn"
               onClick={openAddCategory}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition shadow-sm"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition shadow-sm"
             >
               <Plus className="w-4 h-4" />
               Add Category
@@ -676,17 +676,17 @@ export default function CatalogPage() {
           {isLoadingCategories ? (
             <div className="space-y-3">
               {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-14 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                <div key={i} className="h-14 rounded-lg bg-ui-subtle animate-pulse" />
               ))}
             </div>
           ) : categories.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center text-slate-400">
-              <Layers className="w-16 h-16 mx-auto mb-3 text-slate-300 dark:text-slate-600" />
-              <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-1">No categories</h3>
-              <p className="text-xs text-slate-400">Create your first category to organize products.</p>
+            <div className="bg-ui-card rounded-xl border border-ui-border p-12 text-center text-ui-muted">
+              <Layers className="w-16 h-16 mx-auto mb-3 text-ui-muted/60" />
+              <h3 className="text-base font-semibold text-ui-ink mb-1">No categories</h3>
+              <p className="text-xs text-ui-muted">Create your first category to organize products.</p>
             </div>
           ) : (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm overflow-hidden">
               <table className="w-full text-sm" data-testid="categories-table">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-left">
@@ -699,24 +699,24 @@ export default function CatalogPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-ui-divider">
                   {categories.map((cat) => (
                     <tr
                       key={cat.id}
                       data-testid={`category-row-${cat.id}`}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition"
+                      className="hover:bg-ui-subtle/70 transition"
                     >
-                      <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">{cat.name}</td>
-                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 font-mono">{cat.slug}</td>
-                      <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
+                      <td className="px-4 py-3 font-semibold text-ui-ink">{cat.name}</td>
+                      <td className="px-4 py-3 text-xs text-ui-muted font-mono">{cat.slug}</td>
+                      <td className="px-4 py-3 text-xs text-ui-body">
                         {getProductCountForCategory(cat.id)}
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                             cat.isActive
-                              ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                              : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700"
+                              ? "ui-badge-success"
+                              : "ui-badge-neutral"
                           }`}
                         >
                           {cat.isActive ? "Active" : "Inactive"}
@@ -727,7 +727,7 @@ export default function CatalogPage() {
                           type="button"
                           data-testid={`edit-category-${cat.id}`}
                           onClick={() => openEditCategory(cat)}
-                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition"
+                          className="p-1.5 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -743,19 +743,19 @@ export default function CatalogPage() {
 
       {/* ======== PRODUCT MODAL ======== */}
       {showProductModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[1px] p-4">
           <div
             data-testid="product-modal"
-            className="bg-white dark:bg-slate-900 border border-transparent dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
+            className="bg-ui-card border border-ui-border rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between p-5 border-b border-ui-border">
+              <h2 className="text-lg font-bold text-ui-ink">
                 {editingProduct ? "Edit Product" : "Add New Product"}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowProductModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                className="p-1 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -945,11 +945,11 @@ export default function CatalogPage() {
                 </div>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-3 p-5 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-end gap-3 p-5 border-t border-ui-border">
               <button
                 type="button"
                 onClick={() => setShowProductModal(false)}
-                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+                className="px-4 py-2 rounded-lg border border-ui-border text-xs font-semibold text-ui-body hover:bg-ui-subtle transition"
               >
                 Cancel
               </button>
@@ -958,7 +958,7 @@ export default function CatalogPage() {
                 data-testid="product-submit-btn"
                 onClick={handleProductSubmit}
                 disabled={isSubmitting || !productForm.name.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition disabled:opacity-50 shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition disabled:opacity-50 shadow-sm"
               >
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 {editingProduct ? "Save Changes" : "Create Product"}
@@ -970,26 +970,26 @@ export default function CatalogPage() {
 
       {/* ======== STOCK ADJUSTMENT MODAL ======== */}
       {showStockModal && stockProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[1px] p-4">
           <div
             data-testid="stock-modal"
-            className="bg-white dark:bg-slate-900 border border-transparent dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-md"
+            className="bg-ui-card border border-ui-border rounded-xl shadow-2xl w-full max-w-md"
           >
-            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Adjust Stock</h2>
+            <div className="flex items-center justify-between p-5 border-b border-ui-border">
+              <h2 className="text-lg font-bold text-ui-ink">Adjust Stock</h2>
               <button
                 type="button"
                 onClick={() => setShowStockModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                className="p-1 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-5 space-y-4">
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 rounded-lg">
-                <span className="text-xs text-slate-500 dark:text-slate-400 block">Product</span>
-                <span className="font-semibold text-sm text-slate-900 dark:text-white">{stockProduct.name}</span>
-                <span className="text-xs text-slate-400 block">
+              <div className="p-3 bg-ui-subtle border border-ui-border rounded-lg">
+                <span className="text-xs text-ui-muted block">Product</span>
+                <span className="font-semibold text-sm text-ui-ink">{stockProduct.name}</span>
+                <span className="text-xs text-ui-muted block">
                   Current stock: {stockProduct.stockQuantity}
                 </span>
               </div>
@@ -1003,8 +1003,8 @@ export default function CatalogPage() {
                   }
                   className={`flex-1 py-2 rounded-lg text-xs font-semibold transition ${
                     stockAdj.mode === "absolute"
-                      ? "bg-slate-900 dark:bg-indigo-600 text-white"
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                      ? "bg-ui-accent text-ui-accent-ink"
+                      : "bg-ui-subtle text-ui-body hover:text-ui-ink border border-ui-border"
                   }`}
                 >
                   Set Absolute
@@ -1014,8 +1014,8 @@ export default function CatalogPage() {
                   onClick={() => setStockAdj({ ...stockAdj, mode: "delta", value: 0 })}
                   className={`flex-1 py-2 rounded-lg text-xs font-semibold transition ${
                     stockAdj.mode === "delta"
-                      ? "bg-slate-900 dark:bg-indigo-600 text-white"
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                      ? "bg-ui-accent text-ui-accent-ink"
+                      : "bg-ui-subtle text-ui-body hover:text-ui-ink border border-ui-border"
                   }`}
                 >
                   +/- Delta
@@ -1051,11 +1051,11 @@ export default function CatalogPage() {
                 />
               </div>
             </div>
-            <div className="flex items-center justify-end gap-3 p-5 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-end gap-3 p-5 border-t border-ui-border">
               <button
                 type="button"
                 onClick={() => setShowStockModal(false)}
-                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+                className="px-4 py-2 rounded-lg border border-ui-border text-xs font-semibold text-ui-body hover:bg-ui-subtle transition"
               >
                 Cancel
               </button>
@@ -1064,7 +1064,7 @@ export default function CatalogPage() {
                 data-testid="stock-submit-btn"
                 onClick={handleStockSubmit}
                 disabled={isSubmitting || !stockAdj.reason.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition disabled:opacity-50 shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition disabled:opacity-50 shadow-sm"
               >
                 {isSubmitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -1080,19 +1080,19 @@ export default function CatalogPage() {
 
       {/* ======== CATEGORY MODAL ======== */}
       {showCategoryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[1px] p-4">
           <div
             data-testid="category-modal"
-            className="bg-white dark:bg-slate-900 border border-transparent dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-md"
+            className="bg-ui-card border border-ui-border rounded-xl shadow-2xl w-full max-w-md"
           >
-            <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            <div className="flex items-center justify-between p-5 border-b border-ui-border">
+              <h2 className="text-lg font-bold text-ui-ink">
                 {editingCategory ? "Edit Category" : "Add New Category"}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowCategoryModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                className="p-1 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1143,11 +1143,11 @@ export default function CatalogPage() {
                 </label>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-3 p-5 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-end gap-3 p-5 border-t border-ui-border">
               <button
                 type="button"
                 onClick={() => setShowCategoryModal(false)}
-                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+                className="px-4 py-2 rounded-lg border border-ui-border text-xs font-semibold text-ui-body hover:bg-ui-subtle transition"
               >
                 Cancel
               </button>
@@ -1156,7 +1156,7 @@ export default function CatalogPage() {
                 data-testid="category-submit-btn"
                 onClick={handleCategorySubmit}
                 disabled={isSubmitting || !categoryForm.name.trim() || !categoryForm.slug.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition disabled:opacity-50 shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition disabled:opacity-50 shadow-sm"
               >
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 {editingCategory ? "Save Changes" : "Create Category"}
@@ -1168,33 +1168,33 @@ export default function CatalogPage() {
 
       {/* ======== DELETE CONFIRMATION MODAL ======== */}
       {productToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[1px] p-4">
           <div
             data-testid="delete-product-modal"
-            className="bg-white dark:bg-slate-900 border border-transparent dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            className="bg-ui-card border border-ui-border rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150"
           >
             <div className="p-5 flex items-start gap-4">
               <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">Delete Product</h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Are you sure you want to delete <span className="font-semibold text-slate-900 dark:text-white">&ldquo;{productToDelete.name}&rdquo;</span>? This will permanently remove the item from the catalog and log this deletion to audit logs.
+                <h3 className="text-base font-bold text-ui-ink mb-1">Delete Product</h3>
+                <p className="text-xs text-ui-body leading-relaxed">
+                  Are you sure you want to delete <span className="font-semibold text-ui-ink">&ldquo;{productToDelete.name}&rdquo;</span>? This will permanently remove the item from the catalog and log this deletion to audit logs.
                 </p>
                 {productToDelete.sku && (
-                  <p className="text-[11px] font-mono text-slate-400 mt-2">
+                  <p className="text-[11px] font-mono text-ui-muted mt-2">
                     SKU: {productToDelete.sku}
                   </p>
                 )}
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-ui-subtle border-t border-ui-border">
               <button
                 type="button"
                 onClick={() => setProductToDelete(null)}
                 disabled={isSubmitting}
-                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition"
+                className="px-4 py-2 rounded-lg border border-ui-border text-xs font-semibold text-ui-body hover:bg-ui-card transition"
               >
                 Cancel
               </button>

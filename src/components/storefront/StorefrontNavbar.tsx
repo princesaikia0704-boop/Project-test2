@@ -29,12 +29,12 @@ export const StorefrontNavbar: React.FC = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm">
+      <header className="sticky top-0 z-40 bg-ui-nav border-b border-ui-nav-border shadow-sm transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           {/* Logo & Store Name */}
           <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2.5 font-black text-slate-900 dark:text-white text-lg">
-              <div className="w-9 h-9 bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 rounded-lg flex items-center justify-center text-white overflow-hidden shrink-0">
+            <Link href="/" className="flex items-center gap-2.5 font-black text-ui-nav-ink text-lg">
+              <div className="w-9 h-9 bg-ui-nav-surface border border-ui-nav-surface-border rounded-lg flex items-center justify-center text-ui-nav-ink overflow-hidden shrink-0">
                 {safeLogoUrl && !logoError ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
@@ -49,7 +49,7 @@ export const StorefrontNavbar: React.FC = () => {
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="leading-tight truncate">{companyName}</span>
-                <span className="text-[10px] text-slate-400 font-medium tracking-wide">
+                <span className="text-[10px] text-ui-nav-muted font-medium tracking-wide">
                   Corporate Supplies
                 </span>
               </div>
@@ -64,8 +64,8 @@ export const StorefrontNavbar: React.FC = () => {
                     key={link.href}
                     href={link.href}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isActive
-                        ? "bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white"
-                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800"
+                        ? "bg-ui-nav-surface text-ui-nav-ink border border-ui-nav-surface-border"
+                        : "text-ui-nav-muted hover:text-ui-nav-ink hover:bg-ui-nav-surface/70"
                       }`}
                   >
                     {link.label}
@@ -78,21 +78,21 @@ export const StorefrontNavbar: React.FC = () => {
           {/* Right Header Elements */}
           <div className="flex items-center gap-3">
             {/* Unified persona switcher */}
-            <PersonaSwitcher variant="light" />
+            <PersonaSwitcher variant="navbar" />
 
             {/* Cart Button */}
             <button
               type="button"
               data-testid="cart-trigger-btn"
               onClick={openDrawer}
-              className="relative p-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white hover:bg-slate-800 dark:hover:bg-indigo-500 transition shadow-sm"
+              className="relative p-2 rounded-lg bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink transition shadow-sm"
               aria-label="Open Cart"
             >
               <ShoppingBag className="w-5 h-5" />
               {totalItemCount > 0 && (
                 <span
                   data-testid="cart-badge-count"
-                  className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-indigo-600 text-white rounded-full text-[11px] font-bold flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-sm"
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-ui-accent-highlight text-white rounded-full text-[11px] font-bold flex items-center justify-center border-2 border-ui-nav shadow-sm"
                 >
                   {totalItemCount}
                 </span>

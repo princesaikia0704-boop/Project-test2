@@ -33,14 +33,14 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         className
       )}
     >
-      <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-2xl flex items-center justify-center">
-        <Icon className="w-8 h-8 text-slate-400 dark:text-slate-500" />
+      <div className="w-16 h-16 bg-ui-subtle border border-ui-divider rounded-2xl flex items-center justify-center">
+        <Icon className="w-8 h-8 text-ui-muted" />
       </div>
 
       <div className="space-y-1">
-        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</p>
+        <p className="text-sm font-semibold text-ui-ink">{title}</p>
         {description && (
-          <p className="text-xs text-slate-400 dark:text-slate-400 max-w-xs">{description}</p>
+          <p className="text-xs text-ui-muted max-w-xs">{description}</p>
         )}
       </div>
 
@@ -48,7 +48,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         <button
           type="button"
           onClick={action.onClick}
-          className="mt-2 px-4 py-2 bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 dark:hover:bg-indigo-500 transition-colors shadow-sm"
+          className="mt-2 px-4 py-2 bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink text-xs font-semibold rounded-lg transition-colors shadow-sm"
         >
           {action.label}
         </button>

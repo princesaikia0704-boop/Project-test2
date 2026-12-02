@@ -3,6 +3,13 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { DynamicRuleBuilder } from "@/components/admin/DynamicRuleBuilder";
 import {
+  UI_THEME_PRESETS,
+  DEFAULT_UI_THEME,
+  type UiThemeId,
+  isValidUiTheme,
+  applyUiThemeToDocument,
+} from "@/lib/theme-presets";
+import {
   RefreshCw,
   Loader2,
   CheckCircle2,
@@ -54,6 +61,7 @@ export default function SettingsPage() {
 
   // Theme & Appearance State
   const [theme, setTheme] = useState<ThemeMode>("light");
+  const [uiTheme, setUiTheme] = useState<UiThemeId>(DEFAULT_UI_THEME);
   const [compactDensity, setCompactDensity] = useState(false);
 
   // Notification Preferences State (Persisted in PostgreSQL store_settings)
@@ -112,6 +120,11 @@ export default function SettingsPage() {
     const savedTheme = (localStorage.getItem("app_theme") as ThemeMode) || "light";
     setTheme(savedTheme);
 
+    const savedUiTheme = localStorage.getItem("app_ui_theme");
+    const resolvedUiTheme = isValidUiTheme(savedUiTheme) ? savedUiTheme : DEFAULT_UI_THEME;
+    setUiTheme(resolvedUiTheme);
+    applyUiThemeToDocument(resolvedUiTheme);
+
     const savedCompact = localStorage.getItem("app_compact") === "true";
     setCompactDensity(savedCompact);
     if (savedCompact) {
@@ -120,6 +133,12 @@ export default function SettingsPage() {
       document.documentElement.removeAttribute("data-compact");
     }
   }, []);
+
+  const handleUiThemeChange = (nextUiTheme: UiThemeId) => {
+    setUiTheme(nextUiTheme);
+    localStorage.setItem("app_ui_theme", nextUiTheme);
+    applyUiThemeToDocument(nextUiTheme);
+  };
 
   // Theme Switcher Handler
   const handleThemeChange = (newTheme: ThemeMode) => {
@@ -531,15 +550,15 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ui-border pb-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
+          <h1 className="text-2xl font-black text-ui-ink flex items-center gap-2.5">
             <span>Settings & Preferences</span>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border">
               {isDeveloper ? "Developer Console" : "Manager Preferences"}
             </span>
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-ui-muted mt-0.5">
             {isDeveloper
               ? "Configure display themes, order approval thresholds, email alerts, and data maintenance."
               : "Configure display themes, order approval thresholds, and email alerts."}
@@ -548,13 +567,13 @@ export default function SettingsPage() {
 
         <div className="flex items-center gap-3">
           {saveStatus === "success" && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-300 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border ui-badge-success">
               <CheckCircle2 className="w-3.5 h-3.5" />
               Settings saved!
             </span>
           )}
           {saveStatus === "error" && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-300 px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border ui-badge-danger">
               <AlertTriangle className="w-3.5 h-3.5" />
               Save failed.
             </span>
@@ -565,7 +584,7 @@ export default function SettingsPage() {
             data-testid="settings-refresh-btn"
             onClick={fetchConfig}
             disabled={isLoading}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-ui-border bg-ui-card text-xs font-semibold text-ui-body hover:bg-ui-subtle transition disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
             Refresh
@@ -574,15 +593,15 @@ export default function SettingsPage() {
       </div>
 
       {/* Tabs Navigation */}
-      <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900/80 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 bg-ui-subtle p-1.5 rounded-xl border border-ui-border w-fit">
         <button
           type="button"
           data-testid="tab-appearance"
           onClick={() => setActiveTab("appearance")}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
             activeTab === "appearance"
-              ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              ? "bg-ui-card text-ui-ink shadow-sm border border-ui-border"
+              : "border border-transparent text-ui-muted hover:text-ui-ink"
           }`}
         >
           <Sun className="w-3.5 h-3.5" />
@@ -594,8 +613,8 @@ export default function SettingsPage() {
           onClick={() => setActiveTab("rules")}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
             activeTab === "rules"
-              ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              ? "bg-ui-card text-ui-ink shadow-sm border border-ui-border"
+              : "border border-transparent text-ui-muted hover:text-ui-ink"
           }`}
         >
           <Sliders className="w-3.5 h-3.5" />
@@ -607,8 +626,8 @@ export default function SettingsPage() {
           onClick={() => setActiveTab("notifications")}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
             activeTab === "notifications"
-              ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              ? "bg-ui-card text-ui-ink shadow-sm border border-ui-border"
+              : "border border-transparent text-ui-muted hover:text-ui-ink"
           }`}
         >
           <Bell className="w-3.5 h-3.5" />
@@ -622,13 +641,13 @@ export default function SettingsPage() {
             onClick={() => setActiveTab("system")}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
               activeTab === "system"
-                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                ? "bg-ui-card text-ui-ink shadow-sm border border-ui-border"
+                : "border border-transparent text-ui-muted hover:text-ui-ink"
             }`}
           >
-            <Database className="w-3.5 h-3.5 text-indigo-500" />
+            <Database className="w-3.5 h-3.5 text-ui-accent" />
             <span>System & Maintenance</span>
-            <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+            <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border">
               Dev Only
             </span>
           </button>
@@ -637,8 +656,8 @@ export default function SettingsPage() {
 
       {/* Global Feedback Banner */}
       {systemFeedback && (
-        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-          <Sparkles className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <div className="p-3 border rounded-xl text-xs font-medium flex items-center gap-2 ui-badge-success">
+          <Sparkles className="w-4 h-4 shrink-0" />
           <span>{systemFeedback}</span>
         </div>
       )}
@@ -648,15 +667,108 @@ export default function SettingsPage() {
       {/* ========================================================================= */}
       {activeTab === "appearance" && (
         <div className="space-y-6">
+          {/* Portal Visual Theme Presets (Dynamic Registry) */}
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-ui-ink flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-ui-accent" />
+                  Portal Visual Theme
+                </h2>
+                <p className="text-xs text-ui-muted mt-0.5">
+                  Preview and switch across curated corporate procurement palettes without hardcoding. Applies live to Storefront and Admin panels in both Light and Dark mode.
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border self-start sm:self-auto shrink-0">
+                {UI_THEME_PRESETS.find((preset) => preset.id === uiTheme)?.name}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {UI_THEME_PRESETS.map((preset) => {
+                const isSelected = uiTheme === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`ui-theme-${preset.id}`}
+                    onClick={() => handleUiThemeChange(preset.id)}
+                    className={`relative flex flex-col items-start p-4 rounded-xl border-2 text-left transition-all ${
+                      isSelected
+                        ? "border-ui-accent bg-ui-accent-soft/45 ring-1 ring-ui-accent"
+                        : "border-ui-border hover:border-ui-accent/50 bg-ui-card"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full gap-2 mb-3">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="w-5 h-5 rounded-md border border-black/15 shadow-inner"
+                          style={{ backgroundColor: preset.swatches.canvas }}
+                          title="Page canvas"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="w-5 h-5 rounded-md border border-black/15 shadow-inner"
+                          style={{ backgroundColor: preset.swatches.nav }}
+                          title="Navigation surface"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="w-5 h-5 rounded-md border border-black/15 shadow-inner"
+                          style={{ backgroundColor: preset.swatches.card }}
+                          title="Card surface"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="w-5 h-5 rounded-md border border-black/15 shadow-sm"
+                          style={{ backgroundColor: preset.swatches.accent }}
+                          title="Primary accent"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="w-5 h-5 rounded-md border border-black/10"
+                          style={{ backgroundColor: preset.swatches.soft }}
+                          title="Soft badge tint"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {preset.id === DEFAULT_UI_THEME && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-ui-subtle text-ui-muted border border-ui-border">
+                            Default
+                          </span>
+                        )}
+                        {isSelected && (
+                          <span className="w-5 h-5 rounded-full bg-ui-accent text-ui-accent-ink flex items-center justify-center">
+                            <Check className="w-3 h-3" />
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <span className="font-bold text-sm text-ui-ink">{preset.name}</span>
+                    <span className="text-[11px] text-ui-body mt-1 leading-relaxed">
+                      {preset.subtitle}
+                    </span>
+                    <span className="text-[10px] font-medium text-ui-muted mt-2.5 pt-2 border-t border-ui-divider w-full">
+                      Best for: {preset.bestFor}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Theme Selector Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-4">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <h2 className="text-base font-bold text-ui-ink flex items-center gap-2">
                 <Sun className="w-4 h-4 text-amber-500" />
                 Display Theme Mode
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Select your preferred visual style. Switches between light mode, dark mode, or auto-sync with your OS.
+              <p className="text-xs text-ui-muted mt-0.5">
+                Select your preferred lighting mode. Switches between daylight mode, dark mode, or auto-sync with your OS.
               </p>
             </div>
 
@@ -668,19 +780,19 @@ export default function SettingsPage() {
                 onClick={() => handleThemeChange("light")}
                 className={`relative flex flex-col items-start p-4 rounded-xl border-2 text-left transition-all ${
                   theme === "light"
-                    ? "border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 ring-1 ring-indigo-500"
-                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900"
+                    ? "border-ui-accent bg-ui-accent-soft/45 ring-1 ring-ui-accent"
+                    : "border-ui-border hover:border-ui-accent/50 bg-ui-card"
                 }`}
               >
                 <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center text-amber-600 dark:text-amber-400 mb-3">
                   <Sun className="w-4 h-4" />
                 </div>
-                <span className="font-bold text-sm text-slate-900 dark:text-white">Light Mode</span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Crisp daylight appearance with light slate cards and dark typography.
+                <span className="font-bold text-sm text-ui-ink">Light Mode</span>
+                <span className="text-[11px] text-ui-muted mt-1">
+                  Crisp daylight surfaces paired with your selected Portal Visual Theme.
                 </span>
                 {theme === "light" && (
-                  <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center">
+                  <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-ui-accent text-ui-accent-ink flex items-center justify-center">
                     <Check className="w-3 h-3" />
                   </span>
                 )}
@@ -693,19 +805,19 @@ export default function SettingsPage() {
                 onClick={() => handleThemeChange("dark")}
                 className={`relative flex flex-col items-start p-4 rounded-xl border-2 text-left transition-all ${
                   theme === "dark"
-                    ? "border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 ring-1 ring-indigo-500"
-                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900"
+                    ? "border-ui-accent bg-ui-accent-soft/45 ring-1 ring-ui-accent"
+                    : "border-ui-border hover:border-ui-accent/50 bg-ui-card"
                 }`}
               >
-                <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-3">
+                <div className="w-8 h-8 rounded-lg bg-ui-accent-soft flex items-center justify-center text-ui-accent mb-3">
                   <Moon className="w-4 h-4" />
                 </div>
-                <span className="font-bold text-sm text-slate-900 dark:text-white">Dark Mode</span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Deep slate & charcoal styling designed to eliminate eye fatigue in low-light.
+                <span className="font-bold text-sm text-ui-ink">Dark Mode</span>
+                <span className="text-[11px] text-ui-muted mt-1">
+                  Deep slate & charcoal surfaces adapted to your selected Portal Visual Theme.
                 </span>
                 {theme === "dark" && (
-                  <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center">
+                  <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-ui-accent text-ui-accent-ink flex items-center justify-center">
                     <Check className="w-3 h-3" />
                   </span>
                 )}
@@ -718,19 +830,19 @@ export default function SettingsPage() {
                 onClick={() => handleThemeChange("system")}
                 className={`relative flex flex-col items-start p-4 rounded-xl border-2 text-left transition-all ${
                   theme === "system"
-                    ? "border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 ring-1 ring-indigo-500"
-                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900"
+                    ? "border-ui-accent bg-ui-accent-soft/45 ring-1 ring-ui-accent"
+                    : "border-ui-border hover:border-ui-accent/50 bg-ui-card"
                 }`}
               >
-                <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 mb-3">
+                <div className="w-8 h-8 rounded-lg bg-ui-subtle border border-ui-border flex items-center justify-center text-ui-body mb-3">
                   <Monitor className="w-4 h-4" />
                 </div>
-                <span className="font-bold text-sm text-slate-900 dark:text-white">System Auto</span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Automatically syncs with your computer's day/night system settings.
+                <span className="font-bold text-sm text-ui-ink">System Auto</span>
+                <span className="text-[11px] text-ui-muted mt-1">
+                  Automatically syncs with your computer&apos;s day/night system settings.
                 </span>
                 {theme === "system" && (
-                  <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center">
+                  <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-ui-accent text-ui-accent-ink flex items-center justify-center">
                     <Check className="w-3 h-3" />
                   </span>
                 )}
@@ -739,13 +851,13 @@ export default function SettingsPage() {
           </div>
 
           {/* Display Density Switch */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex items-center justify-between">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Layers className="w-4 h-4 text-slate-400" />
+              <h2 className="text-sm font-bold text-ui-ink flex items-center gap-2">
+                <Layers className="w-4 h-4 text-ui-muted" />
                 Compact View Density
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ui-muted mt-0.5">
                 Reduces row padding and margins in tables to display more items on larger screens.
               </p>
             </div>
@@ -754,7 +866,7 @@ export default function SettingsPage() {
               type="button"
               onClick={handleCompactToggle}
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                compactDensity ? "bg-indigo-600" : "bg-slate-200 dark:bg-slate-700"
+                compactDensity ? "bg-ui-accent" : "bg-slate-300 dark:bg-slate-700"
               }`}
             >
               <span
@@ -771,19 +883,19 @@ export default function SettingsPage() {
       {/* TAB 2: STORE RULES & BRANDING                                            */}
       {/* ========================================================================= */}
       {activeTab === "rules" && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
+        <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6">
           {isLoading ? (
             <div className="space-y-3">
-              <div className="h-44 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
+              <div className="h-44 rounded-lg bg-ui-subtle animate-pulse" />
             </div>
           ) : config ? (
             <DynamicRuleBuilder currentConfig={config} onSave={handleSaveConfig} />
           ) : (
-            <p className="text-xs text-slate-400">No configuration found.</p>
+            <p className="text-xs text-ui-muted">No configuration found.</p>
           )}
 
           {isSaving && (
-            <div className="flex items-center gap-2 mt-4 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-2 mt-4 text-xs text-ui-muted">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Saving changes...
             </div>
@@ -796,22 +908,22 @@ export default function SettingsPage() {
       {/* ========================================================================= */}
       {activeTab === "notifications" && (
         <div className="space-y-6">
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-6">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-6">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Bell className="w-4 h-4 text-indigo-500" />
+              <h2 className="text-base font-bold text-ui-ink flex items-center gap-2">
+                <Bell className="w-4 h-4 text-ui-accent" />
                 Manager & Approver Notification Preferences
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-ui-muted mt-0.5">
                 Configure when and how department managers receive requisition approval notifications.
               </p>
             </div>
 
             {/* Notification Recipient Email Input */}
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-3">
+            <div className="p-4 rounded-xl border border-ui-border bg-ui-subtle space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-indigo-500" />
+                <label className="text-xs font-bold text-ui-ink flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-ui-accent" />
                   Approver & Alert Recipient Email
                 </label>
                 {notificationFeedback && (
@@ -843,7 +955,7 @@ export default function SettingsPage() {
                       setNotificationFeedback(null);
                     }}
                     placeholder="e.g. approver@company.com"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-ink placeholder:text-ui-muted focus:outline-none focus:ring-2 focus:ring-ui-accent/35 focus:border-ui-accent transition"
                   />
                 </div>
                 <button
@@ -851,7 +963,7 @@ export default function SettingsPage() {
                   data-testid="save-notification-email-btn"
                   disabled={isSavingNotifications}
                   onClick={handleSaveNotificationEmail}
-                  className="px-3.5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold transition shadow-sm flex items-center justify-center gap-1.5 shrink-0"
+                  className="px-3.5 py-2.5 rounded-lg bg-ui-accent hover:bg-ui-accent-hover disabled:opacity-50 text-ui-accent-ink text-xs font-semibold transition shadow-sm flex items-center justify-center gap-1.5 shrink-0"
                 >
                   {isSavingNotifications ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -865,25 +977,25 @@ export default function SettingsPage() {
                   data-testid="send-test-alert-btn"
                   disabled={isSendingTestAlert}
                   onClick={handleSendTestAlert}
-                  className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
+                  className="px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-body hover:bg-ui-subtle disabled:opacity-50 text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
                 >
                   {isSendingTestAlert ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-ui-accent" />
                   ) : (
-                    <Send className="w-3.5 h-3.5 text-slate-400" />
+                    <Send className="w-3.5 h-3.5 text-ui-muted" />
                   )}
                   Send Test Ping
                 </button>
               </div>
 
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] text-ui-muted">
                 Purchase requisition alerts, manager approvals, and automated threshold warnings will be routed to this mailbox.
               </p>
             </div>
 
             {/* Radio options for Approval emails */}
             <div className="space-y-2.5">
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
+              <label className="text-xs font-bold text-ui-body block">
                 Purchase Order Requisition Alerts
               </label>
 
@@ -899,27 +1011,27 @@ export default function SettingsPage() {
                     onClick={() => handleApprovalEmailChange(opt.id as any)}
                     className={`p-3 rounded-xl border text-left transition ${
                       approvalEmailPref === opt.id
-                        ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200"
-                        : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                        ? "border-ui-accent bg-ui-accent-soft/50 text-ui-ink ring-1 ring-ui-accent/40"
+                        : "border-ui-border hover:border-ui-accent/40 bg-ui-card text-ui-ink"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold">{opt.label}</span>
-                      {approvalEmailPref === opt.id && <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+                      {approvalEmailPref === opt.id && <Check className="w-3.5 h-3.5 text-ui-accent" />}
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{opt.desc}</p>
+                    <p className="text-[11px] text-ui-muted mt-1">{opt.desc}</p>
                   </button>
                 ))}
               </div>
             </div>
 
             {/* Toggle row: Low Stock */}
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="pt-4 border-t border-ui-divider flex items-center justify-between gap-4">
               <div>
-                <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                <span className="text-xs font-bold text-ui-ink block">
                   Inventory Low-Stock Warning
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] text-ui-muted">
                   Notify store administrators as soon as an item has 5 or fewer items remaining.
                 </span>
               </div>
@@ -927,7 +1039,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={handleLowStockToggle}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                  lowStockAlerts ? "bg-indigo-600" : "bg-slate-200 dark:bg-slate-700"
+                  lowStockAlerts ? "bg-ui-accent" : "bg-slate-300 dark:bg-slate-700"
                 }`}
               >
                 <span
@@ -939,12 +1051,12 @@ export default function SettingsPage() {
             </div>
 
             {/* Toggle row: Weekly digest */}
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="pt-4 border-t border-ui-divider flex items-center justify-between gap-4">
               <div>
-                <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                <span className="text-xs font-bold text-ui-ink block">
                   Weekly Department Spend Summary
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] text-ui-muted">
                   Send automated Monday morning expense and requisition breakdown to department leads.
                 </span>
               </div>
@@ -952,7 +1064,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={handleWeeklyDigestToggle}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                  weeklyDigest ? "bg-indigo-600" : "bg-slate-200 dark:bg-slate-700"
+                  weeklyDigest ? "bg-ui-accent" : "bg-slate-300 dark:bg-slate-700"
                 }`}
               >
                 <span
@@ -972,49 +1084,49 @@ export default function SettingsPage() {
       {activeTab === "system" && isDeveloper && (
         <div className="space-y-6">
           {/* Developer Site Notice */}
-          <div className="p-3.5 bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/80 rounded-xl text-xs text-indigo-900 dark:text-indigo-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+          <div className="p-3.5 bg-ui-accent-soft/65 border border-ui-accent-soft-border rounded-xl text-xs text-ui-ink flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-ui-accent text-ui-accent-ink flex items-center justify-center shrink-0">
                 <Shield className="w-4 h-4" />
               </div>
               <div>
                 <span className="font-bold block">Developer Console Restricted</span>
-                <span className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                <span className="text-[11px] text-ui-accent-soft-ink">
                   This section is exclusive to the Developer / Admin panel. It controls raw database operations, environment configurations, and JSON backups.
                 </span>
               </div>
             </div>
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-indigo-200/70 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-200 shrink-0">
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-ui-card/70 text-ui-accent-soft-ink border border-ui-accent-soft-border shrink-0">
               Developer Site Only
             </span>
           </div>
 
           {/* Environment Status Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-4">
+            <h2 className="text-base font-bold text-ui-ink flex items-center gap-2">
               <Shield className="w-4 h-4 text-emerald-500" />
               Runtime & Deployment State
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Database Mode</span>
+              <div className="p-3.5 rounded-lg bg-ui-subtle border border-ui-border">
+                <span className="text-[10px] uppercase font-bold text-ui-muted block mb-0.5">Database Mode</span>
                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   In-Memory Mock Store
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Active Currency</span>
-                <span className="text-xs font-bold text-slate-900 dark:text-white">
+              <div className="p-3.5 rounded-lg bg-ui-subtle border border-ui-border">
+                <span className="text-[10px] uppercase font-bold text-ui-muted block mb-0.5">Active Currency</span>
+                <span className="text-xs font-bold text-ui-ink">
                   INR — Indian Rupees (₹)
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Auth Engine</span>
-                <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+              <div className="p-3.5 rounded-lg bg-ui-subtle border border-ui-border">
+                <span className="text-[10px] uppercase font-bold text-ui-muted block mb-0.5">Auth Engine</span>
+                <span className="text-xs font-bold text-ui-accent">
                   Role Cookie Persona Matrix
                 </span>
               </div>
@@ -1022,13 +1134,13 @@ export default function SettingsPage() {
           </div>
 
           {/* Backup & Export Data */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Download className="w-4 h-4 text-indigo-500" />
+              <h3 className="text-sm font-bold text-ui-ink flex items-center gap-2">
+                <Download className="w-4 h-4 text-ui-accent" />
                 Export System Snapshot (JSON)
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-xl">
+              <p className="text-xs text-ui-muted mt-0.5 max-w-xl">
                 Download a complete, offline JSON archive containing all products, categories, current store configuration, and recent audit logs.
               </p>
             </div>
@@ -1037,7 +1149,7 @@ export default function SettingsPage() {
               type="button"
               data-testid="export-backup-btn"
               onClick={handleExportBackup}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition shrink-0 shadow-sm"
             >
               <Download className="w-3.5 h-3.5" />
               Download Backup
@@ -1045,18 +1157,18 @@ export default function SettingsPage() {
           </div>
 
           {/* Restore & Import Data */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Upload className="w-4 h-4 text-indigo-500" />
+              <h3 className="text-sm font-bold text-ui-ink flex items-center gap-2">
+                <Upload className="w-4 h-4 text-ui-accent" />
                 Restore System Snapshot (JSON)
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-xl">
+              <p className="text-xs text-ui-muted mt-0.5 max-w-xl">
                 Upload a previously saved JSON snapshot archive (e.g. from Downloads) to quickly reload your store configuration, rules, and branding settings.
               </p>
             </div>
 
-            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer shrink-0">
+            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink text-xs font-semibold shadow-sm transition cursor-pointer shrink-0">
               <Upload className="w-3.5 h-3.5" />
               <span>Choose Snapshot JSON</span>
               <input
@@ -1070,13 +1182,13 @@ export default function SettingsPage() {
           </div>
 
           {/* Danger Zone: Reset Mock Seed State */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-rose-200 dark:border-rose-900/60 shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="bg-ui-card rounded-xl border border-rose-200 dark:border-rose-900/60 shadow-sm p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <h3 className="text-sm font-bold text-rose-700 dark:text-rose-400 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4" />
                 Reset Store to Clean Seed State
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-xl">
+              <p className="text-xs text-ui-muted mt-0.5 max-w-xl">
                 Re-seeds the in-memory database with the default products, categories, sample orders, and original audit logs.
               </p>
             </div>
@@ -1106,18 +1218,18 @@ export default function SettingsPage() {
 
       {/* Access Denied Fallback for Non-Developer accessing Tab 4 */}
       {activeTab === "system" && !isDeveloper && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-8 text-center max-w-lg mx-auto my-6 space-y-3">
-          <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mx-auto">
+        <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-8 text-center max-w-lg mx-auto my-6 space-y-3">
+          <div className="w-12 h-12 rounded-full bg-ui-subtle border border-ui-border flex items-center justify-center text-ui-muted mx-auto">
             <Shield className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Developer Site Only</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <h3 className="text-sm font-bold text-ui-ink">Developer Site Only</h3>
+          <p className="text-xs text-ui-muted">
             The System & Maintenance section is restricted to the Developer / Admin panel. Switch to Dave Administrator in the sidebar to access system backups and database maintenance.
           </p>
           <button
             type="button"
             onClick={() => setActiveTab("appearance")}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ui-accent text-ui-accent-ink text-xs font-semibold hover:bg-ui-accent-hover transition shadow-sm"
           >
             Return to Appearance
           </button>

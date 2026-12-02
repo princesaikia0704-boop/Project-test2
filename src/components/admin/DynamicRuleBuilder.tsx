@@ -183,12 +183,12 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     <div data-testid="dynamic-rule-builder" className="w-full max-w-2xl space-y-6">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800">
-          <Settings className="w-5 h-5 text-slate-600 dark:text-slate-300" />
+        <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-ui-subtle border border-ui-border">
+          <Settings className="w-5 h-5 text-ui-accent" />
         </div>
         <div>
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Store Configuration</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h2 className="text-lg font-semibold text-ui-ink">Store Configuration</h2>
+          <p className="text-sm text-ui-muted">
             Manage approval rules, branding, and display settings.
           </p>
         </div>
@@ -200,16 +200,16 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
         <div className="space-y-1.5">
           <label
             htmlFor="auto-approve-limit"
-            className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300"
+            className="flex items-center gap-2 text-sm font-medium text-ui-body"
           >
-            <IndianRupee className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+            <IndianRupee className="w-4 h-4 text-ui-muted" />
             Auto-Approval Threshold
           </label>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-ui-muted">
             Orders below this amount will be automatically approved without manager review.
           </p>
           <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 font-medium">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ui-muted font-medium">
               ₹
             </span>
             <input
@@ -221,17 +221,17 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               value={approvalDollars}
               onChange={(e) => setApprovalDollars(e.target.value)}
               className={cn(
-                "w-full pl-8 pr-4 py-2.5 rounded-lg border text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:border-transparent transition-shadow",
+                "w-full pl-8 pr-4 py-2.5 rounded-lg border text-ui-ink bg-ui-card font-semibold focus:outline-none focus:ring-2 transition-shadow",
                 validationErrors.approvalDollars
                   ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
-                  : "border-slate-300 dark:border-slate-700 focus:ring-slate-500"
+                  : "border-ui-border focus:ring-ui-accent/35 focus:border-ui-accent"
               )}
             />
           </div>
           {validationErrors.approvalDollars && (
             <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.approvalDollars}</p>
           )}
-          <p className="text-xs text-slate-400 dark:text-slate-500">
+          <p className="text-xs text-ui-muted">
             Internal value: {dollarsToCents(approvalDollars).toLocaleString()} paisa (₹)
           </p>
         </div>
@@ -240,9 +240,9 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
         <div className="space-y-1.5">
           <label
             htmlFor="company-name"
-            className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300"
+            className="flex items-center gap-2 text-sm font-medium text-ui-body"
           >
-            <Building2 className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+            <Building2 className="w-4 h-4 text-ui-muted" />
             Company Name
           </label>
           <input
@@ -253,10 +253,10 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
             onChange={(e) => setCompanyName(e.target.value)}
             maxLength={255}
             className={cn(
-              "w-full px-4 py-2.5 rounded-lg border text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:border-transparent transition-shadow",
+              "w-full px-4 py-2.5 rounded-lg border text-ui-ink bg-ui-card focus:outline-none focus:ring-2 transition-shadow",
               validationErrors.companyName
                 ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
-                : "border-slate-300 dark:border-slate-700 focus:ring-slate-500"
+                : "border-ui-border focus:ring-ui-accent/35 focus:border-ui-accent"
             )}
             placeholder="e.g. Acme Corporation"
           />
@@ -270,21 +270,21 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           <div className="flex items-center justify-between">
             <label
               htmlFor="primary-color"
-              className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300"
+              className="flex items-center gap-2 text-sm font-medium text-ui-body"
             >
-              <Palette className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+              <Palette className="w-4 h-4 text-ui-muted" />
               Primary Brand Color
             </label>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-              Selected: <strong className="text-slate-900 dark:text-slate-100">{primaryColor.toUpperCase()}</strong>
+            <span className="text-xs text-ui-muted font-mono">
+              Selected: <strong className="text-ui-ink">{primaryColor.toUpperCase()}</strong>
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-ui-muted">
             Pick a corporate brand color from the visual grid or use the visual color wheel:
           </p>
 
           {/* Visual Color Grid Palette */}
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-3">
+          <div className="p-3 bg-ui-subtle rounded-xl border border-ui-border space-y-3">
             <div className="grid grid-cols-7 gap-2">
               {BRAND_COLOR_PALETTE.map((c) => {
                 const isSelected = primaryColor.trim().toUpperCase() === c.hex.toUpperCase();
@@ -296,7 +296,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                     title={`${c.name} (${c.hex})`}
                     className={`group relative h-9 rounded-lg transition-all flex items-center justify-center shadow-sm ${
                       isSelected
-                        ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 ring-slate-900 dark:ring-white scale-105 z-10"
+                        ? "ring-2 ring-offset-2 ring-offset-ui-card ring-ui-accent scale-105 z-10"
                         : "hover:scale-105 opacity-90 hover:opacity-100"
                     }`}
                     style={{ backgroundColor: c.hex }}
@@ -310,9 +310,9 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
             </div>
 
             {/* Visual Color Picker Swatch & Manual Input */}
-            <div className="flex items-center gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-700/60">
+            <div className="flex items-center gap-2.5 pt-2 border-t border-ui-divider">
               <label
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shadow-sm shrink-0"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-ui-border bg-ui-card text-xs font-semibold text-ui-body hover:bg-ui-subtle cursor-pointer shadow-sm shrink-0"
               >
                 <input
                   type="color"
@@ -332,10 +332,10 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                   onChange={(e) => setPrimaryColor(e.target.value)}
                   maxLength={7}
                   className={cn(
-                    "w-full px-3 py-1.5 rounded-lg border text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 font-mono focus:outline-none focus:ring-1 transition-shadow",
+                    "w-full px-3 py-1.5 rounded-lg border text-xs text-ui-ink bg-ui-card font-mono focus:outline-none focus:ring-2 transition-shadow",
                     validationErrors.primaryColor
                       ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
-                      : "border-slate-300 dark:border-slate-700 focus:ring-slate-500"
+                      : "border-ui-border focus:ring-ui-accent/35 focus:border-ui-accent"
                   )}
                   placeholder="#0F172A"
                 />
@@ -344,7 +344,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               {/* Color Preview Square */}
               <div
                 data-testid="rule-builder-color-preview"
-                className="swatch w-8 h-8 rounded-lg border border-slate-300 dark:border-slate-600 shrink-0 shadow-inner"
+                className="swatch w-8 h-8 rounded-lg border border-ui-border shrink-0 shadow-inner"
                 style={{
                   backgroundColor: isValidHexColor(primaryColor.trim())
                     ? primaryColor.trim()
@@ -368,12 +368,12 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           <div className="flex items-center justify-between">
             <label
               htmlFor="logo-url"
-              className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300"
+              className="flex items-center gap-2 text-sm font-medium text-ui-body"
             >
-              <ImageIcon className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+              <ImageIcon className="w-4 h-4 text-ui-muted" />
               Logo URL or Local File
             </label>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-ui-muted">
               Web URL or Local Upload
             </span>
           </div>
@@ -389,7 +389,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                   setLogoUrl(e.target.value);
                   clearError();
                 }}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-ink text-xs focus:outline-none focus:ring-2 focus:ring-ui-accent/35 focus:border-ui-accent transition"
                 placeholder="https://example.com/logo.png or /logo.svg"
               />
             </div>
@@ -399,18 +399,18 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               className={cn(
                 "inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-semibold shadow-sm transition cursor-pointer shrink-0",
                 isUploading
-                  ? "opacity-60 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700"
-                  : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  ? "opacity-60 cursor-not-allowed bg-ui-subtle text-ui-muted border-ui-border"
+                  : "bg-ui-card text-ui-body border-ui-border hover:bg-ui-subtle"
               )}
             >
               {isUploading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
+                  <Loader2 className="w-4 h-4 animate-spin text-ui-accent" />
                   <span>Uploading…</span>
                 </>
               ) : (
                 <>
-                  <Upload className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <Upload className="w-4 h-4 text-ui-accent" />
                   <span>Upload from local file</span>
                 </>
               )}
@@ -431,7 +431,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
           {/* Logo Preview */}
           {logoUrl.trim() && (
-            <div className="mt-2 flex items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/80">
+            <div className="mt-2 flex items-center justify-between gap-3 p-3 bg-ui-subtle rounded-xl border border-ui-border">
               <div className="flex items-center gap-3 min-w-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -439,16 +439,16 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                   data-testid="rule-builder-logo-preview"
                   src={sanitizeSafeUrl(logoUrl.trim(), { allowDataImage: true }) || ""}
                   alt="Logo preview"
-                  className="w-10 h-10 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 shrink-0"
+                  className="w-10 h-10 object-contain rounded-lg border border-ui-border bg-ui-card p-1 shrink-0"
                   onError={(e) => {
                     (e.target as HTMLImageElement).style.display = "none";
                   }}
                 />
                 <div className="flex flex-col min-w-0">
-                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                  <span className="text-xs font-semibold text-ui-ink truncate">
                     Active Logo Preview
                   </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-sm sm:max-w-md">
+                  <span className="text-[11px] text-ui-muted truncate max-w-sm sm:max-w-md">
                     {logoUrl.trim().startsWith("data:") ? "Local Image File (Ready to save)" : logoUrl.trim()}
                   </span>
                 </div>
@@ -469,7 +469,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
       </div>
 
       {/* Action Buttons */}
-      <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <div className="flex items-center justify-end gap-3 pt-4 border-t border-ui-divider">
         <button
           data-testid="rule-builder-reset-btn"
           type="button"
@@ -478,8 +478,8 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-all",
             hasChanges
-              ? "text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
-              : "text-slate-400 bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 cursor-not-allowed"
+              ? "text-ui-body bg-ui-card border-ui-border hover:bg-ui-subtle"
+              : "text-ui-muted bg-ui-subtle border-ui-border opacity-60 cursor-not-allowed"
           )}
         >
           <RotateCcw className="w-4 h-4" />
@@ -491,10 +491,10 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           onClick={handleSave}
           disabled={!isFormValid || !hasChanges}
           className={cn(
-            "flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold text-white transition-all",
+            "flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all shadow-sm",
             isFormValid && hasChanges
-              ? "bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-95"
-              : "bg-slate-300 dark:bg-slate-800 text-slate-500 cursor-not-allowed"
+              ? "bg-ui-accent text-ui-accent-ink hover:bg-ui-accent-hover active:scale-95"
+              : "bg-ui-subtle text-ui-muted border border-ui-border cursor-not-allowed"
           )}
         >
           <Save className="w-4 h-4" />

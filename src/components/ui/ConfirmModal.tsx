@@ -50,12 +50,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       />
 
       {/* Dialog */}
-      <div className="relative z-10 w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+      <div className="relative z-10 w-full max-w-sm bg-ui-card rounded-2xl shadow-xl border border-ui-border p-6 space-y-4">
         {/* Close button */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="absolute top-4 right-4 p-1 rounded-md text-ui-muted hover:text-ui-ink hover:bg-ui-subtle transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
@@ -66,23 +66,16 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             className={cn(
               "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
               variant === "danger"
-                ? "bg-red-100 dark:bg-rose-950/60"
-                : "bg-amber-100 dark:bg-amber-950/60"
+                ? "ui-badge-danger"
+                : "ui-badge-warning"
             )}
           >
-            <AlertTriangle
-              className={cn(
-                "w-5 h-5",
-                variant === "danger"
-                  ? "text-red-600 dark:text-rose-400"
-                  : "text-amber-600 dark:text-amber-400"
-              )}
-            />
+            <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
+            <h3 className="text-sm font-bold text-ui-ink">{title}</h3>
             {description && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{description}</p>
+              <p className="text-xs text-ui-muted mt-1">{description}</p>
             )}
           </div>
         </div>
@@ -93,7 +86,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
+            className="px-4 py-2 text-xs font-semibold rounded-lg border border-ui-border bg-ui-card text-ui-body hover:bg-ui-subtle transition-colors disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -102,10 +95,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             onClick={handleConfirm}
             disabled={isLoading}
             className={cn(
-              "px-4 py-2 text-xs font-semibold rounded-lg text-white shadow-sm transition-colors disabled:opacity-50 flex items-center gap-1.5",
+              "px-4 py-2 text-xs font-semibold rounded-lg shadow-sm transition-colors disabled:opacity-50 flex items-center gap-1.5",
               variant === "danger"
-                ? "bg-red-600 hover:bg-red-700 dark:bg-rose-600 dark:hover:bg-rose-500"
-                : "bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+                ? "bg-red-600 hover:bg-red-700 dark:bg-rose-600 dark:hover:bg-rose-500 text-white"
+                : "bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink"
             )}
           >
             {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

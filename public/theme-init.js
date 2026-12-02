@@ -1,4 +1,11 @@
 (function () {
+  var ALLOWED_UI_THEMES = {
+    "executive-cobalt": true,
+    "warm-stone": true,
+    "airy-sky": true,
+    "pearl-burgundy": true,
+  };
+
   var ALLOWED_ACCENTS = {
     indigo: true,
     blue: true,
@@ -105,6 +112,10 @@
     } else {
       root.removeAttribute("data-compact");
     }
+
+    var savedUiTheme = localStorage.getItem("app_ui_theme");
+    var uiTheme = ALLOWED_UI_THEMES[savedUiTheme] ? savedUiTheme : "executive-cobalt";
+    root.setAttribute("data-ui-theme", uiTheme);
   } catch (_) {
     // Ignore storage access errors in restricted browsing contexts.
   }

@@ -3,15 +3,21 @@
 import React, { useState } from "react";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { Product } from "@/lib/db/schema";
+import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
-import { ShoppingCart, Plus, Minus, PackageCheck, AlertCircle, XCircle } from "lucide-react";
+import { ShoppingCart, Plus, Minus, PackageCheck, AlertCircle, XCircle, ShieldCheck, Clock } from "lucide-react";
 
 export interface ProductCardProps {
   product: Product;
   onAddToCart: (product: Product, quantity: number) => void;
+  autoApproveLimitCents?: number | null;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  onAddToCart,
+  autoApproveLimitCents = null,
+}) => {
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -21,6 +27,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
   const isLowStock =
     product.stockQuantity > 0 &&
     product.stockQuantity <= (product.lowStockThreshold ?? 5);
+  const lineTotalCents = product.priceCents * quantity;
+  const hasThreshold = typeof autoApproveLimitCents === "number" && autoApproveLimitCents >= 0;
+  const isAutoApproveEligible = hasThreshold && lineTotalCents < autoApproveLimitCents;
 
   const handleIncrement = () => {
     if (quantity < product.stockQuantity) {
@@ -47,10 +56,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
   return (
     <div
       data-testid={`product-card-${product.id}`}
-      className="group relative flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm hover:shadow-md transition-all duration-200"
+      className="group relative flex flex-col rounded-xl border border-ui-border bg-ui-card p-4 shadow-sm hover:shadow-md hover:border-ui-accent/40 transition-all duration-200"
     >
       {/* Product Image & Stock Badge Overlay */}
-      <div className="relative aspect-square w-full mb-3 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+      <div className="relative aspect-square w-full mb-3 rounded-lg overflow-hidden bg-ui-image border border-ui-divider flex items-center justify-center">
         {safeImageUrl && !imageError ? (
           <SafeImage
             src={safeImageUrl}
@@ -61,8 +70,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
             onError={() => setImageError(true)}
           />
         ) : (
-          <div className="flex flex-col items-center justify-center text-slate-400 p-4">
-            <PackageCheck className="w-12 h-12 mb-1 text-slate-300 dark:text-slate-600" />
+          <div className="flex flex-col items-center justify-center text-ui-muted p-4">
+            <PackageCheck className="w-12 h-12 mb-1 opacity-50" />
             <span className="text-xs font-medium">Product Image</span>
           </div>
         )}
@@ -72,7 +81,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
           {isOutOfStock ? (
             <span
               data-testid="badge-out-of-stock"
-              className="inline-flex items-center gap-1 rounded-full bg-red-100 dark:bg-rose-950/60 px-2.5 py-0.5 text-xs font-semibold text-red-800 dark:text-rose-300 border border-red-200 dark:border-rose-800"
+              className="ui-badge-danger inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
             >
               <XCircle className="w-3.5 h-3.5" />
               Out of Stock
@@ -80,7 +89,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
           ) : isLowStock ? (
             <span
               data-testid="badge-low-stock"
-              className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+              className="ui-badge-warning inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
             >
               <AlertCircle className="w-3.5 h-3.5" />
               Low Stock: {product.stockQuantity} left
@@ -88,7 +97,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
           ) : (
             <span
               data-testid="badge-in-stock"
-              className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+              className="ui-badge-success inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
             >
               <PackageCheck className="w-3.5 h-3.5" />
               In Stock
@@ -100,38 +109,77 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
       {/* Product Details */}
       <div className="flex flex-col flex-1 justify-between">
         <div>
-          {product.sku && (
-            <span className="text-xs uppercase font-mono tracking-wider text-slate-400 mb-0.5 block">
-              SKU: {product.sku}
-            </span>
-          )}
-          <h3 className="font-semibold text-slate-900 dark:text-white text-sm line-clamp-2 mb-1" title={product.name}>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            {product.sku ? (
+              <span className="text-[11px] uppercase font-mono tracking-wider text-ui-muted truncate">
+                SKU: {product.sku}
+              </span>
+            ) : (
+              <span />
+            )}
+            {hasThreshold && (
+              <span
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                  isAutoApproveEligible ? "ui-badge-success" : "ui-badge-pending"
+                }`}
+                title={
+                  isAutoApproveEligible
+                    ? "Line total qualifies for instant auto-approval"
+                    : "Line total requires manager sign-off"
+                }
+              >
+                {isAutoApproveEligible ? (
+                  <>
+                    <ShieldCheck className="w-3 h-3" />
+                    Auto-Approve
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-3 h-3" />
+                    Mgr. Approval
+                  </>
+                )}
+              </span>
+            )}
+          </div>
+          <h3 className="font-semibold text-ui-ink text-sm line-clamp-2 mb-1" title={product.name}>
             {product.name}
           </h3>
           {product.description && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mb-3">
+            <p className="text-xs text-ui-muted line-clamp-2 mb-2.5">
               {product.description}
             </p>
           )}
         </div>
 
-        {/* Add to Cart Controls */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 mt-2">
+        {/* Price + Add to Cart Controls */}
+        <div className="pt-2.5 border-t border-ui-divider mt-2 space-y-2.5">
+          <div className="flex items-baseline justify-between">
+            <span className="text-base font-black text-ui-ink tabular-nums">
+              {formatCurrency(product.priceCents)}
+            </span>
+            {quantity > 1 && (
+              <span className="text-[11px] font-medium text-ui-muted tabular-nums">
+                Total: {formatCurrency(lineTotalCents)}
+              </span>
+            )}
+          </div>
+
           <div className="flex items-center gap-2">
             {/* Quantity Stepper */}
-            <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5">
+            <div className="flex items-center rounded-lg border border-ui-border bg-ui-subtle p-0.5">
               <button
                 type="button"
                 onClick={handleDecrement}
                 disabled={isOutOfStock || quantity <= 1}
-                className="w-7 h-7 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-40 transition-colors"
+                className="w-7 h-7 flex items-center justify-center rounded text-ui-body hover:bg-ui-card disabled:opacity-40 transition-colors"
                 aria-label="Decrease quantity"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
               <span
                 data-testid="product-quantity-display"
-                className="w-8 text-center text-xs font-semibold text-slate-800 dark:text-slate-100"
+                className="w-8 text-center text-xs font-semibold text-ui-ink tabular-nums"
               >
                 {quantity}
               </span>
@@ -139,7 +187,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
                 type="button"
                 onClick={handleIncrement}
                 disabled={isOutOfStock || quantity >= product.stockQuantity}
-                className="w-7 h-7 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-40 transition-colors"
+                className="w-7 h-7 flex items-center justify-center rounded text-ui-body hover:bg-ui-card disabled:opacity-40 transition-colors"
                 aria-label="Increase quantity"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -152,12 +200,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
               data-testid="add-to-cart-btn"
               onClick={handleAdd}
               disabled={isOutOfStock || !product.isActive || isAdding}
-              className={`flex-1 flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-white transition-all ${isOutOfStock
-                  ? "bg-slate-300 dark:bg-slate-800 cursor-not-allowed text-slate-500 dark:text-slate-400"
+              className={`flex-1 flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition-all ${
+                isOutOfStock
+                  ? "bg-ui-subtle border border-ui-border cursor-not-allowed text-ui-muted"
                   : isAdding
-                    ? "bg-emerald-600"
-                    : "bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-95 shadow-sm"
-                }`}
+                    ? "bg-emerald-600 text-white"
+                    : "bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink active:scale-95 shadow-sm"
+              }`}
             >
               <ShoppingCart className="w-3.5 h-3.5" />
               <span>{isOutOfStock ? "Unavailable" : isAdding ? "Added!" : "Add to Cart"}</span>

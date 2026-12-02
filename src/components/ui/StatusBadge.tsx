@@ -26,43 +26,37 @@ interface StatusDetails {
 const STATUS_CONFIG: Record<string, StatusDetails> = {
   PENDING: {
     label: "Pending",
-    classes:
-      "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800",
+    classes: "ui-badge-pending",
     icon: Clock,
     testId: "status-chip-pending",
   },
   PENDING_APPROVAL: {
     label: "Pending Approval",
-    classes:
-      "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800",
+    classes: "ui-badge-pending",
     icon: Clock,
     testId: "status-chip-pending",
   },
   APPROVED: {
     label: "Approved",
-    classes:
-      "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800",
+    classes: "ui-badge-success",
     icon: CheckCircle2,
     testId: "status-chip-approved",
   },
   REJECTED: {
     label: "Rejected",
-    classes:
-      "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800",
+    classes: "ui-badge-danger",
     icon: XCircle,
     testId: "status-chip-rejected",
   },
   CANCELLED: {
     label: "Cancelled",
-    classes:
-      "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700",
+    classes: "ui-badge-neutral",
     icon: Ban,
     testId: "status-chip-cancelled",
   },
   FULFILLED: {
     label: "Fulfilled",
-    classes:
-      "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800",
+    classes: "ui-badge-success",
     icon: Truck,
     testId: "status-chip-fulfilled",
   },
@@ -80,8 +74,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   const normalizedKey = status?.toUpperCase() ?? "";
   const config = STATUS_CONFIG[normalizedKey] ?? {
     label: status ?? "Unknown",
-    classes:
-      "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700",
+    classes: "ui-badge-neutral",
     icon: HelpCircle,
     testId: `status-chip-${normalizedKey.toLowerCase() || "unknown"}`,
   };

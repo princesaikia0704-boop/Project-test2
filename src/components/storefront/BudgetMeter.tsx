@@ -142,23 +142,23 @@ export const BudgetMeter: React.FC<BudgetMeterProps> = ({
 
       {/* Financial Details Grid */}
       {showDetails && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-ui-divider text-xs">
           <div>
-            <span className="text-slate-500 dark:text-slate-400 block">Total Budget</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(totalCents)}</span>
+            <span className="text-ui-muted block">Total Budget</span>
+            <span className="font-semibold text-ui-ink tabular-nums">{formatCurrency(totalCents)}</span>
           </div>
           <div>
-            <span className="text-slate-500 dark:text-slate-400 block">Current Remaining</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(remainingCents)}</span>
+            <span className="text-ui-muted block">Current Remaining</span>
+            <span className="font-semibold text-ui-ink tabular-nums">{formatCurrency(remainingCents)}</span>
           </div>
           <div>
-            <span className="text-slate-500 dark:text-slate-400 block">Cart Total</span>
-            <span className="font-semibold text-indigo-600 dark:text-indigo-400">+{formatCurrency(cartTotalCents)}</span>
+            <span className="text-ui-muted block">Cart Total</span>
+            <span className="font-semibold text-ui-accent-soft-ink tabular-nums">+{formatCurrency(cartTotalCents)}</span>
           </div>
           <div>
-            <span className="text-slate-500 dark:text-slate-400 block">Projected Balance</span>
+            <span className="text-ui-muted block">Projected Balance</span>
             <span
-              className={`font-bold ${
+              className={`font-bold tabular-nums ${
                 projectedRemainingCents < 0 ? "text-red-600 dark:text-rose-400 underline" : currentZone.textColor
               }`}
             >

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
+import { useStoreConfig } from "@/hooks/useStoreConfig";
+import { BudgetMeter } from "@/components/storefront/BudgetMeter";
 import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import {
@@ -13,19 +15,21 @@ import {
   ShoppingBag,
   ArrowRight,
   ShieldCheck,
-  AlertTriangle,
+  Clock,
   Loader2,
 } from "lucide-react";
 
 export default function CartPage() {
   const router = useRouter();
   const { items, updateQuantity, removeFromCart, clearCart, cartTotalCents } = useCart();
+  const { autoApproveLimitCents, budgets } = useStoreConfig();
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const autoApproveLimitCents = 10000; // $100
-  const isAutoApproved = cartTotalCents <= autoApproveLimitCents;
+  const hasThreshold = typeof autoApproveLimitCents === "number" && autoApproveLimitCents >= 0;
+  const isAutoApproved = hasThreshold ? cartTotalCents < autoApproveLimitCents : null;
+  const activeBudget = budgets.length > 0 ? budgets[0] : undefined;
 
   const handleCheckout = async () => {
     if (items.length === 0 || isSubmitting) return;
@@ -66,15 +70,15 @@ export default function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center max-w-lg mx-auto">
-        <ShoppingBag className="w-16 h-16 mx-auto mb-3 text-slate-300 dark:text-slate-600" />
-        <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-1">Your Shopping Cart is Empty</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">
+      <div className="bg-ui-card rounded-xl border border-ui-border p-12 text-center max-w-lg mx-auto shadow-sm">
+        <ShoppingBag className="w-16 h-16 mx-auto mb-3 text-ui-muted opacity-50" />
+        <h2 className="text-lg font-bold text-ui-ink mb-1">Your Shopping Cart is Empty</h2>
+        <p className="text-xs text-ui-muted mb-6">
           Your cart currently has no items. Visit the catalog to add stationery, electronics, or equipment.
         </p>
         <Link
           href="/"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition shadow-sm"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink text-xs font-semibold transition shadow-sm"
         >
           <span>Explore Catalog</span>
           <ArrowRight className="w-4 h-4" />
@@ -85,26 +89,26 @@ export default function CartPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
-        <h1 className="text-2xl font-black text-slate-900 dark:text-white">Review Cart & Checkout</h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Review requisition line items against your department budget before placing order.
+      <div className="border-b border-ui-border pb-3">
+        <h1 className="text-2xl font-black text-ui-ink">Review Cart & Checkout</h1>
+        <p className="text-xs text-ui-muted">
+          Review requisition line items against approval limits before placing your order.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Column: Line Items Table & Notes */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 font-semibold text-xs text-slate-600 dark:text-slate-300">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-ui-border bg-ui-subtle font-semibold text-xs text-ui-body">
               Cart Items ({items.length})
             </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-ui-divider">
               {items.map(({ product, quantity }) => {
                 const safeImageUrl = sanitizeSafeUrl(product.imageUrl, { allowDataImage: true });
                 return (
                 <div key={product.id} className="p-4 flex items-center gap-4">
-                  <div className="relative w-16 h-16 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0">
+                  <div className="relative w-16 h-16 rounded-lg bg-ui-image border border-ui-divider overflow-hidden shrink-0">
                     {safeImageUrl ? (
                       <SafeImage
                         src={safeImageUrl}
@@ -113,36 +117,36 @@ export default function CartPage() {
                         className="object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400 text-xs">
+                      <div className="w-full h-full flex items-center justify-center text-ui-muted text-xs">
                         Item
                       </div>
                     )}
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                    <h3 className="font-semibold text-sm text-ui-ink truncate">
                       {product.name}
                     </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{formatCurrency(product.priceCents)} unit price</p>
+                    <p className="text-xs text-ui-muted">{formatCurrency(product.priceCents)} unit price</p>
                   </div>
 
                   {/* Quantity Stepper */}
-                  <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1">
+                  <div className="flex items-center rounded-lg border border-ui-border bg-ui-subtle p-1">
                     <button
                       type="button"
                       onClick={() => updateQuantity(product.id, quantity - 1)}
-                      className="w-6 h-6 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                      className="w-6 h-6 flex items-center justify-center text-ui-body hover:text-ui-ink"
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
-                    <span className="w-8 text-center text-xs font-semibold text-slate-900 dark:text-white">
+                    <span className="w-8 text-center text-xs font-semibold text-ui-ink tabular-nums">
                       {quantity}
                     </span>
                     <button
                       type="button"
                       onClick={() => updateQuantity(product.id, quantity + 1)}
                       disabled={quantity >= product.stockQuantity}
-                      className="w-6 h-6 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
+                      className="w-6 h-6 flex items-center justify-center text-ui-body hover:text-ui-ink disabled:opacity-30"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -150,13 +154,13 @@ export default function CartPage() {
 
                   {/* Total & Remove */}
                   <div className="text-right min-w-[80px]">
-                    <span className="block font-bold text-sm text-slate-900 dark:text-white">
+                    <span className="block font-bold text-sm text-ui-ink tabular-nums">
                       {formatCurrency(product.priceCents * quantity)}
                     </span>
                     <button
                       type="button"
                       onClick={() => removeFromCart(product.id)}
-                      className="text-xs text-slate-400 hover:text-red-600 dark:hover:text-rose-400 transition"
+                      className="text-xs text-ui-muted hover:text-rose-600 dark:hover:text-rose-400 transition"
                     >
                       Remove
                     </button>
@@ -168,8 +172,8 @@ export default function CartPage() {
           </div>
 
           {/* Requisition Notes */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          <div className="bg-ui-card rounded-xl border border-ui-border p-4 shadow-sm">
+            <label className="block text-xs font-semibold text-ui-body mb-1.5">
               Order Requisition Notes (Optional)
             </label>
             <textarea
@@ -177,24 +181,31 @@ export default function CartPage() {
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Provide business justification or specific delivery instructions..."
               rows={3}
-              className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500 focus:outline-none"
+              className="w-full p-2.5 rounded-lg border border-ui-border bg-ui-subtle text-ui-ink placeholder:text-ui-muted text-xs focus:ring-2 focus:ring-ui-accent focus:bg-ui-card focus:outline-none"
             />
           </div>
         </div>
 
         {/* Right Column: Submit */}
         <div className="space-y-4">
+          {activeBudget && (
+            <BudgetMeter
+              totalCents={activeBudget.totalCents}
+              remainingCents={activeBudget.remainingCents}
+              cartTotalCents={cartTotalCents}
+            />
+          )}
 
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">
+          <div className="bg-ui-card rounded-xl border border-ui-border p-5 shadow-sm space-y-4">
+            <h3 className="font-bold text-sm text-ui-ink border-b border-ui-divider pb-2">
               Order Summary
             </h3>
 
             {/* Price breakdown */}
-            <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+            <div className="space-y-2 text-xs text-ui-body">
               <div className="flex justify-between">
                 <span>Subtotal</span>
-                <span className="font-semibold text-slate-900 dark:text-white">{formatCurrency(cartTotalCents)}</span>
+                <span className="font-semibold text-ui-ink tabular-nums">{formatCurrency(cartTotalCents)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Shipping & Handling</span>
@@ -202,16 +213,40 @@ export default function CartPage() {
               </div>
               <div className="flex justify-between">
                 <span>Estimated Tax</span>
-                <span className="font-semibold text-slate-900 dark:text-white">₹0.00 (Exempt)</span>
+                <span className="font-semibold text-ui-ink">₹0.00 (Exempt)</span>
               </div>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-between text-sm">
-                <span className="font-bold text-slate-900 dark:text-white">Total Order</span>
-                <span className="font-black text-slate-900 dark:text-white">{formatCurrency(cartTotalCents)}</span>
+              <div className="pt-2 border-t border-ui-border flex justify-between text-sm">
+                <span className="font-bold text-ui-ink">Total Order</span>
+                <span className="font-black text-ui-ink tabular-nums">{formatCurrency(cartTotalCents)}</span>
               </div>
             </div>
 
+            {isAutoApproved !== null && (
+              <div
+                className={`p-3 rounded-lg text-xs flex items-start gap-2 ${
+                  isAutoApproved ? "ui-badge-success" : "ui-badge-pending"
+                }`}
+              >
+                {isAutoApproved ? (
+                  <>
+                    <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Total is below {formatCurrency(autoApproveLimitCents!)} — qualifies for automatic approval.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Total meets or exceeds {formatCurrency(autoApproveLimitCents!)} — will route to your department manager for approval.
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+
             {error && (
-              <div className="p-3 bg-red-50 dark:bg-rose-950/60 border border-red-200 dark:border-rose-800 rounded-lg text-xs text-red-700 dark:text-rose-300">
+              <div className="p-3 ui-badge-danger rounded-lg text-xs">
                 {error}
               </div>
             )}
@@ -220,10 +255,10 @@ export default function CartPage() {
               type="button"
               onClick={handleCheckout}
               disabled={isSubmitting}
-              className={`w-full py-3 rounded-xl font-bold text-xs text-white flex items-center justify-center gap-2 transition shadow-sm ${
+              className={`w-full py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm ${
                 isSubmitting
-                  ? "bg-slate-300 dark:bg-slate-800 cursor-not-allowed text-slate-500 dark:text-slate-400"
-                  : "bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-98"
+                  ? "bg-ui-subtle border border-ui-border cursor-not-allowed text-ui-muted"
+                  : "bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink active:scale-98"
               }`}
             >
               {isSubmitting ? (

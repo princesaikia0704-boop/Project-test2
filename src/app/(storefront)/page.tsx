@@ -2,12 +2,16 @@
 
 import React, { useState, useEffect } from "react";
 import { ProductCard } from "@/components/storefront/ProductCard";
+import { BudgetMeter } from "@/components/storefront/BudgetMeter";
 import { useCart } from "@/lib/cart-context";
+import { useStoreConfig } from "@/hooks/useStoreConfig";
 import { Product, Category } from "@/lib/db/schema";
-import { Search, ArrowUpDown, PackageX } from "lucide-react";
+import { formatCurrency } from "@/lib/utils";
+import { Search, ArrowUpDown, PackageX, ShieldCheck, Layers } from "lucide-react";
 
 export default function CatalogPage() {
-  const { addToCart } = useCart();
+  const { addToCart, cartTotalCents } = useCart();
+  const { autoApproveLimitCents, budgets } = useStoreConfig();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -74,32 +78,69 @@ export default function CatalogPage() {
     fetchData();
   }, [debouncedQuery, selectedCategory, sortOrder]);
 
+  const activeBudget = budgets[0];
+
   return (
     <div className="space-y-6">
+      {/* Live Corporate Procurement Header Strip */}
+      <div className="bg-ui-card rounded-xl border border-ui-border px-4 py-3 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border font-semibold">
+            <Layers className="w-3.5 h-3.5" />
+            <span>{products.length} Active Supplies</span>
+          </span>
+          {typeof autoApproveLimitCents === "number" && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ui-badge-success font-medium">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>
+                Auto-approved under <strong>{formatCurrency(autoApproveLimitCents)}</strong>
+              </span>
+            </span>
+          )}
+        </div>
+        {activeBudget && (
+          <div className="text-xs text-ui-muted flex items-center gap-2">
+            <span>{activeBudget.departmentName} Remaining:</span>
+            <span className="font-bold text-ui-ink tabular-nums">
+              {formatCurrency(activeBudget.remainingCents)}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {activeBudget && (
+        <BudgetMeter
+          totalCents={activeBudget.totalCents}
+          remainingCents={activeBudget.remainingCents}
+          cartTotalCents={cartTotalCents}
+          showDetails={false}
+        />
+      )}
+
       {/* Search, Filter & Sort Controls Bar */}
-      <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+      <div className="bg-ui-card p-4 rounded-xl border border-ui-border shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
           {/* Debounced Search Input */}
           <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ui-muted" />
             <input
               type="text"
               data-testid="catalog-search-input"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search office supplies (e.g. pens, toner, desk)..."
-              className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500 transition"
+              className="w-full pl-10 pr-4 py-2 rounded-lg border border-ui-border bg-ui-subtle text-ui-ink placeholder:text-ui-muted text-sm focus:outline-none focus:ring-2 focus:ring-ui-accent focus:bg-ui-card transition"
             />
           </div>
 
           {/* Sort Dropdown */}
           <div className="flex items-center gap-2 min-w-[200px]">
-            <ArrowUpDown className="w-4 h-4 text-slate-400" />
+            <ArrowUpDown className="w-4 h-4 text-ui-muted shrink-0" />
             <select
               data-testid="catalog-sort-select"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
-              className="w-full py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500"
+              className="w-full py-2 px-3 rounded-lg border border-ui-border text-sm bg-ui-subtle text-ui-ink focus:outline-none focus:ring-2 focus:ring-ui-accent"
             >
               <option value="price-asc">Price: Low to High</option>
               <option value="price-desc">Price: High to Low</option>
@@ -114,10 +155,10 @@ export default function CatalogPage() {
           <button
             type="button"
             onClick={() => setSelectedCategory("all")}
-            className={`px-3 py-1.5 rounded-full font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-full font-semibold transition-colors whitespace-nowrap ${
               selectedCategory === "all"
-                ? "bg-slate-900 dark:bg-indigo-600 text-white"
-                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                ? "bg-ui-accent text-ui-accent-ink shadow-sm"
+                : "bg-ui-subtle border border-ui-divider text-ui-body hover:border-ui-border hover:text-ui-ink"
             }`}
           >
             All Products
@@ -127,10 +168,10 @@ export default function CatalogPage() {
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategory(cat.slug)}
-              className={`px-3 py-1.5 rounded-full font-medium whitespace-nowrap transition-colors ${
+              className={`px-3 py-1.5 rounded-full font-semibold whitespace-nowrap transition-colors ${
                 selectedCategory === cat.slug
-                  ? "bg-slate-900 dark:bg-indigo-600 text-white"
-                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  ? "bg-ui-accent text-ui-accent-ink shadow-sm"
+                  : "bg-ui-subtle border border-ui-divider text-ui-body hover:border-ui-border hover:text-ui-ink"
               }`}
             >
               {cat.name}
@@ -143,15 +184,15 @@ export default function CatalogPage() {
       {isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-80 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+            <div key={i} className="h-80 rounded-xl bg-ui-subtle border border-ui-border animate-pulse" />
           ))}
         </div>
       ) : products.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center text-slate-400">
-          <PackageX className="w-16 h-16 mx-auto mb-3 text-slate-300 dark:text-slate-600" />
-          <h3 className="text-base font-semibold text-slate-700 dark:text-slate-200 mb-1">No products found</h3>
-          <p className="text-xs text-slate-400 mb-4">
-            The database is currently empty. Click below to load the initial office product catalog.
+        <div className="bg-ui-card rounded-xl border border-ui-border p-12 text-center text-ui-muted">
+          <PackageX className="w-16 h-16 mx-auto mb-3 opacity-50" />
+          <h3 className="text-base font-semibold text-ui-ink mb-1">No products found</h3>
+          <p className="text-xs text-ui-muted mb-4">
+            No matching supplies were found in the catalog. Adjust your filters or seed initial items.
           </p>
           <div className="flex items-center justify-center gap-3">
             <button
@@ -160,7 +201,7 @@ export default function CatalogPage() {
                 setSearchQuery("");
                 setSelectedCategory("all");
               }}
-              className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition shadow-sm"
+              className="px-4 py-2 rounded-lg bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink text-xs font-semibold transition shadow-sm"
             >
               Reset Filters
             </button>
@@ -168,7 +209,7 @@ export default function CatalogPage() {
               type="button"
               onClick={handleSeed}
               disabled={isSeeding}
-              className="px-4 py-2 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition disabled:opacity-50"
+              className="px-4 py-2 rounded-lg border border-ui-accent-soft-border bg-ui-accent-soft text-ui-accent-soft-ink text-xs font-semibold hover:opacity-90 transition disabled:opacity-50"
             >
               {isSeeding ? "Seeding Database..." : "Seed Sample Products"}
             </button>
@@ -181,6 +222,7 @@ export default function CatalogPage() {
               key={product.id}
               product={product}
               onAddToCart={addToCart}
+              autoApproveLimitCents={autoApproveLimitCents}
             />
           ))}
         </div>

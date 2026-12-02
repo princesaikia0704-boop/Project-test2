@@ -266,7 +266,7 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
             data-testid="csv-uploader-upload-btn"
             type="button"
             onClick={handleUpload}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-white bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-95 transition-all"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-ui-accent-ink bg-ui-accent hover:bg-ui-accent-hover active:scale-95 transition-all shadow-sm"
           >
             <Upload className="w-4 h-4" />
             Upload & Import
@@ -278,7 +278,7 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
             data-testid="csv-uploader-reset-btn"
             type="button"
             onClick={handleReset}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium text-ui-body bg-ui-card border border-ui-border hover:bg-ui-subtle transition-colors"
           >
             {status === "success" ? "Upload Another" : "Clear"}
           </button>

@@ -127,16 +127,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex font-sans transition-colors duration-200">
+    <div className="min-h-screen ui-canvas-bg text-ui-ink flex font-sans transition-colors duration-200">
       {/* Sidebar */}
       <aside
         data-testid="admin-sidebar"
-        className={`sticky top-0 h-screen bg-slate-900 text-white flex flex-col transition-all duration-300 ${
+        className={`sticky top-0 h-screen bg-ui-sidebar text-ui-sidebar-ink border-r border-ui-sidebar-border flex flex-col transition-all duration-300 ${
           collapsed ? "w-16" : "w-64"
         }`}
       >
         {/* Sidebar Header */}
-        <div className="flex items-center gap-3 px-4 h-16 border-b border-slate-700 shrink-0">
+        <div className="flex items-center gap-3 px-4 h-16 border-b border-ui-sidebar-border shrink-0">
           <div className="w-9 h-9 bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden">
             {safeLogoUrl && !logoError ? (
               /* eslint-disable-next-line @next/next/no-img-element */
@@ -147,13 +147,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 onError={() => setLogoError(true)}
               />
             ) : (
-              <Briefcase className="w-5 h-5 text-white" />
+              <Briefcase className="w-5 h-5 text-ui-sidebar-ink" />
             )}
           </div>
           {!collapsed && (
             <div className="flex flex-col min-w-0">
               <span className="font-black text-sm leading-tight truncate">{companyName}</span>
-              <span className="text-[10px] text-slate-400 font-medium tracking-wide">
+              <span className="text-[10px] text-ui-sidebar-muted font-medium tracking-wide">
                 Admin Panel
               </span>
             </div>
@@ -172,8 +172,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 title={collapsed ? item.label : undefined}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors relative ${
                   active
-                    ? "bg-white/15 text-white"
-                    : "text-slate-400 hover:text-white hover:bg-white/5"
+                    ? "bg-ui-accent text-ui-accent-ink shadow-sm"
+                    : "text-ui-sidebar-muted hover:text-ui-sidebar-ink hover:bg-white/10"
                 }`}
               >
                 <span className="shrink-0">{item.icon}</span>
@@ -196,13 +196,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </nav>
 
         {/* Sidebar Footer — Persona Switcher + Collapse */}
-        <div className="border-t border-slate-700 px-3 py-3 space-y-2 shrink-0">
+        <div className="border-t border-ui-sidebar-border px-3 py-3 space-y-2 shrink-0">
           <PersonaSwitcher variant="dark" collapsed={collapsed} />
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
             data-testid="sidebar-toggle"
-            className="w-full flex items-center justify-center gap-2 py-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition text-xs"
+            className="w-full flex items-center justify-center gap-2 py-2 rounded-lg text-ui-sidebar-muted hover:text-ui-sidebar-ink hover:bg-white/10 transition text-xs"
           >
             {collapsed ? (
               <ChevronRight className="w-4 h-4" />

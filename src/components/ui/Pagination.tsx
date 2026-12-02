@@ -41,7 +41,7 @@ export const Pagination: React.FC<PaginationProps> = ({
         type="button"
         onClick={() => onPageChange(page - 1)}
         disabled={page <= 1}
-        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        className="p-1.5 rounded-lg border border-ui-border bg-ui-card text-ui-body hover:bg-ui-subtle disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         aria-label="Previous page"
       >
         <ChevronLeft className="w-4 h-4" />
@@ -49,7 +49,7 @@ export const Pagination: React.FC<PaginationProps> = ({
 
       {pages.map((p, i) =>
         p === "..." ? (
-          <span key={`ellipsis-${i}`} className="px-2 text-slate-400 text-xs select-none">
+          <span key={`ellipsis-${i}`} className="px-2 text-ui-muted text-xs select-none">
             …
           </span>
         ) : (
@@ -60,8 +60,8 @@ export const Pagination: React.FC<PaginationProps> = ({
             className={cn(
               "w-8 h-8 rounded-lg text-xs font-semibold transition-colors",
               p === page
-                ? "bg-slate-900 dark:bg-indigo-600 text-white shadow-sm"
-                : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                ? "bg-ui-accent text-ui-accent-ink shadow-sm"
+                : "border border-ui-border bg-ui-card text-ui-body hover:bg-ui-subtle"
             )}
           >
             {p}
@@ -73,7 +73,7 @@ export const Pagination: React.FC<PaginationProps> = ({
         type="button"
         onClick={() => onPageChange(page + 1)}
         disabled={page >= totalPages}
-        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        className="p-1.5 rounded-lg border border-ui-border bg-ui-card text-ui-body hover:bg-ui-subtle disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         aria-label="Next page"
       >
         <ChevronRight className="w-4 h-4" />

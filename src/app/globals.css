@@ -32,6 +32,47 @@
     --accent-dark-fill: 79 70 229;
     --accent-dark-hover: 99 102 241;
     --accent-dark-text: 129 140 248;
+
+    /* Tokenized UI Theme Variables (Default: Option 1 - Executive Cobalt) */
+    --ui-canvas-from: 238 243 250;     /* #EEF3FA */
+    --ui-canvas-to: 246 248 252;       /* #F6F8FC */
+    --ui-card: 255 255 255;            /* #FFFFFF */
+    --ui-subtle: 248 250 253;          /* #F8FAFD */
+    --ui-image: 241 245 251;           /* #F1F5FB */
+    --ui-border: 216 226 240;          /* #D8E2F0 */
+    --ui-divider: 235 240 247;         /* #EBF0F7 */
+    --ui-ink: 15 23 42;                /* #0F172A */
+    --ui-body: 51 65 85;               /* #334155 */
+    --ui-muted: 100 116 139;           /* #64748B */
+    --ui-accent: 29 78 216;            /* #1D4ED8 */
+    --ui-accent-hover: 30 64 175;      /* #1E40AF */
+    --ui-accent-ink: 255 255 255;      /* #FFFFFF */
+    --ui-accent-soft: 239 246 255;     /* #EFF6FF */
+    --ui-accent-soft-ink: 29 78 216;   /* #1D4ED8 */
+    --ui-accent-soft-border: 191 219 254; /* #BFDBFE */
+    --ui-accent-highlight: 29 78 216;  /* #1D4ED8 */
+    --ui-nav: 15 23 42;                /* #0F172A */
+    --ui-nav-border: 30 41 59;         /* #1E293B */
+    --ui-nav-ink: 248 250 252;         /* #F8FAFC */
+    --ui-nav-muted: 148 163 184;       /* #94A3B8 */
+    --ui-nav-surface: 30 41 59;        /* #1E293B */
+    --ui-nav-surface-border: 51 65 85; /* #334155 */
+    --ui-sidebar: 15 23 42;            /* #0F172A */
+    --ui-sidebar-border: 30 41 59;     /* #1E293B */
+    --ui-sidebar-ink: 248 250 252;     /* #F8FAFC */
+    --ui-sidebar-muted: 148 163 184;   /* #94A3B8 */
+    --ui-badge-ok-bg: 236 253 245;     /* #ECFDF5 */
+    --ui-badge-ok-ink: 4 120 87;       /* #047857 */
+    --ui-badge-ok-border: 167 243 208; /* #A7F3D0 */
+    --ui-badge-warn-bg: 255 251 235;   /* #FFFBEB */
+    --ui-badge-warn-ink: 180 83 9;     /* #B45309 */
+    --ui-badge-warn-border: 253 230 138; /* #FDE68A */
+    --ui-badge-pending-bg: 239 246 255;  /* #EFF6FF */
+    --ui-badge-pending-ink: 29 78 216;   /* #1D4ED8 */
+    --ui-badge-pending-border: 191 219 254; /* #BFDBFE */
+    --ui-badge-err-bg: 254 242 242;    /* #FEF2F2 */
+    --ui-badge-err-ink: 185 28 28;     /* #B91C1C */
+    --ui-badge-err-border: 254 202 202;/* #FECACA */
   }
 
   .dark {
@@ -345,4 +386,291 @@ html[data-accent] .accent-ring { outline-color: rgb(var(--accent-600)); }
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
+}
+
+/* ============================================================================
+   TOKENIZED UI THEME PRESETS (Options 1–4, zero component hardcoding)
+   ============================================================================ */
+[data-ui-theme="executive-cobalt"] {
+  --ui-canvas-from: 238 243 250;
+  --ui-canvas-to: 246 248 252;
+  --ui-card: 255 255 255;
+  --ui-subtle: 248 250 253;
+  --ui-image: 241 245 251;
+  --ui-border: 216 226 240;
+  --ui-divider: 235 240 247;
+  --ui-ink: 15 23 42;
+  --ui-body: 51 65 85;
+  --ui-muted: 100 116 139;
+  --ui-accent: 29 78 216;
+  --ui-accent-hover: 30 64 175;
+  --ui-accent-ink: 255 255 255;
+  --ui-accent-soft: 239 246 255;
+  --ui-accent-soft-ink: 29 78 216;
+  --ui-accent-soft-border: 191 219 254;
+  --ui-accent-highlight: 29 78 216;
+  --ui-nav: 15 23 42;
+  --ui-nav-border: 30 41 59;
+  --ui-nav-ink: 248 250 252;
+  --ui-nav-muted: 148 163 184;
+  --ui-nav-surface: 30 41 59;
+  --ui-nav-surface-border: 51 65 85;
+  --ui-sidebar: 15 23 42;
+  --ui-sidebar-border: 30 41 59;
+  --ui-sidebar-ink: 248 250 252;
+  --ui-sidebar-muted: 148 163 184;
+  --ui-badge-ok-bg: 236 253 245;
+  --ui-badge-ok-ink: 4 120 87;
+  --ui-badge-ok-border: 167 243 208;
+  --ui-badge-warn-bg: 255 251 235;
+  --ui-badge-warn-ink: 180 83 9;
+  --ui-badge-warn-border: 253 230 138;
+  --ui-badge-pending-bg: 239 246 255;
+  --ui-badge-pending-ink: 29 78 216;
+  --ui-badge-pending-border: 191 219 254;
+  --ui-badge-err-bg: 254 242 242;
+  --ui-badge-err-ink: 185 28 28;
+  --ui-badge-err-border: 254 202 202;
+}
+
+[data-ui-theme="warm-stone"] {
+  --ui-canvas-from: 246 244 239;
+  --ui-canvas-to: 239 236 228;
+  --ui-card: 255 255 255;
+  --ui-subtle: 249 247 242;
+  --ui-image: 244 241 234;
+  --ui-border: 227 223 213;
+  --ui-divider: 237 234 226;
+  --ui-ink: 28 25 23;
+  --ui-body: 68 64 60;
+  --ui-muted: 120 113 108;
+  --ui-accent: 22 101 52;
+  --ui-accent-hover: 20 83 45;
+  --ui-accent-ink: 255 255 255;
+  --ui-accent-soft: 236 253 245;
+  --ui-accent-soft-ink: 22 101 52;
+  --ui-accent-soft-border: 187 247 208;
+  --ui-accent-highlight: 180 83 9;
+  --ui-nav: 253 252 250;
+  --ui-nav-border: 227 223 213;
+  --ui-nav-ink: 28 25 23;
+  --ui-nav-muted: 120 113 108;
+  --ui-nav-surface: 244 241 234;
+  --ui-nav-surface-border: 227 223 213;
+  --ui-sidebar: 28 25 23;
+  --ui-sidebar-border: 41 37 36;
+  --ui-sidebar-ink: 250 250 249;
+  --ui-sidebar-muted: 168 162 158;
+  --ui-badge-ok-bg: 236 253 245;
+  --ui-badge-ok-ink: 21 128 61;
+  --ui-badge-ok-border: 187 247 208;
+  --ui-badge-warn-bg: 254 243 199;
+  --ui-badge-warn-ink: 146 64 14;
+  --ui-badge-warn-border: 252 211 77;
+  --ui-badge-pending-bg: 245 245 244;
+  --ui-badge-pending-ink: 68 64 60;
+  --ui-badge-pending-border: 214 211 209;
+  --ui-badge-err-bg: 254 242 242;
+  --ui-badge-err-ink: 185 28 28;
+  --ui-badge-err-border: 254 202 202;
+}
+
+[data-ui-theme="airy-sky"] {
+  --ui-canvas-from: 234 243 252;
+  --ui-canvas-to: 245 248 252;
+  --ui-card: 255 255 255;
+  --ui-subtle: 244 248 253;
+  --ui-image: 237 244 251;
+  --ui-border: 207 224 240;
+  --ui-divider: 228 238 248;
+  --ui-ink: 15 23 42;
+  --ui-body: 51 65 85;
+  --ui-muted: 100 116 139;
+  --ui-accent: 2 132 199;
+  --ui-accent-hover: 3 105 161;
+  --ui-accent-ink: 255 255 255;
+  --ui-accent-soft: 224 242 254;
+  --ui-accent-soft-ink: 3 105 161;
+  --ui-accent-soft-border: 125 211 252;
+  --ui-accent-highlight: 2 132 199;
+  --ui-nav: 255 255 255;
+  --ui-nav-border: 207 224 240;
+  --ui-nav-ink: 15 23 42;
+  --ui-nav-muted: 100 116 139;
+  --ui-nav-surface: 230 240 250;
+  --ui-nav-surface-border: 191 219 247;
+  --ui-sidebar: 30 41 59;
+  --ui-sidebar-border: 51 65 85;
+  --ui-sidebar-ink: 248 250 252;
+  --ui-sidebar-muted: 148 163 184;
+  --ui-badge-ok-bg: 230 249 241;
+  --ui-badge-ok-ink: 6 95 70;
+  --ui-badge-ok-border: 153 230 196;
+  --ui-badge-warn-bg: 255 247 237;
+  --ui-badge-warn-ink: 194 65 12;
+  --ui-badge-warn-border: 254 215 170;
+  --ui-badge-pending-bg: 224 242 254;
+  --ui-badge-pending-ink: 3 105 161;
+  --ui-badge-pending-border: 125 211 252;
+  --ui-badge-err-bg: 254 242 242;
+  --ui-badge-err-ink: 185 28 28;
+  --ui-badge-err-border: 254 202 202;
+}
+
+[data-ui-theme="pearl-burgundy"] {
+  --ui-canvas-from: 243 242 246;
+  --ui-canvas-to: 234 232 240;
+  --ui-card: 255 255 255;
+  --ui-subtle: 250 249 252;
+  --ui-image: 244 243 247;
+  --ui-border: 220 216 230;
+  --ui-divider: 236 234 242;
+  --ui-ink: 24 24 27;
+  --ui-body: 63 63 70;
+  --ui-muted: 113 113 122;
+  --ui-accent: 24 24 27;
+  --ui-accent-hover: 39 39 42;
+  --ui-accent-ink: 255 255 255;
+  --ui-accent-soft: 255 241 242;
+  --ui-accent-soft-ink: 159 18 57;
+  --ui-accent-soft-border: 254 205 211;
+  --ui-accent-highlight: 159 18 57;
+  --ui-nav: 24 24 27;
+  --ui-nav-border: 39 39 42;
+  --ui-nav-ink: 250 250 250;
+  --ui-nav-muted: 161 161 170;
+  --ui-nav-surface: 39 39 42;
+  --ui-nav-surface-border: 63 63 70;
+  --ui-sidebar: 24 24 27;
+  --ui-sidebar-border: 39 39 42;
+  --ui-sidebar-ink: 250 250 250;
+  --ui-sidebar-muted: 161 161 170;
+  --ui-badge-ok-bg: 236 253 245;
+  --ui-badge-ok-ink: 6 95 70;
+  --ui-badge-ok-border: 167 243 208;
+  --ui-badge-warn-bg: 255 241 242;
+  --ui-badge-warn-ink: 159 18 57;
+  --ui-badge-warn-border: 254 205 211;
+  --ui-badge-pending-bg: 254 243 199;
+  --ui-badge-pending-ink: 146 64 14;
+  --ui-badge-pending-border: 253 230 138;
+  --ui-badge-err-bg: 254 242 242;
+  --ui-badge-err-ink: 159 18 57;
+  --ui-badge-err-border: 254 205 211;
+}
+
+/* Dark Mode Overrides for Tokenized UI System */
+html.dark {
+  --ui-canvas-from: 2 6 23;
+  --ui-canvas-to: 11 17 32;
+  --ui-card: 15 23 42;
+  --ui-subtle: 30 41 59;
+  --ui-image: 30 41 59;
+  --ui-border: 30 41 59;
+  --ui-divider: 30 41 59;
+  --ui-ink: 248 250 252;
+  --ui-body: 203 213 225;
+  --ui-muted: 148 163 184;
+  --ui-nav: 15 23 42;
+  --ui-nav-border: 30 41 59;
+  --ui-nav-ink: 248 250 252;
+  --ui-nav-muted: 148 163 184;
+  --ui-nav-surface: 30 41 59;
+  --ui-nav-surface-border: 51 65 85;
+  --ui-sidebar: 15 23 42;
+  --ui-sidebar-border: 30 41 59;
+  --ui-sidebar-ink: 248 250 252;
+  --ui-sidebar-muted: 148 163 184;
+  --ui-badge-ok-bg: 6 78 59;
+  --ui-badge-ok-ink: 110 231 183;
+  --ui-badge-ok-border: 6 95 70;
+  --ui-badge-warn-bg: 120 53 15;
+  --ui-badge-warn-ink: 252 211 77;
+  --ui-badge-warn-border: 146 64 14;
+  --ui-badge-err-bg: 136 19 55;
+  --ui-badge-err-ink: 253 164 175;
+  --ui-badge-err-border: 159 18 57;
+}
+
+html.dark[data-ui-theme="executive-cobalt"] {
+  --ui-accent: 37 99 235;
+  --ui-accent-hover: 59 130 246;
+  --ui-accent-soft: 30 58 138;
+  --ui-accent-soft-ink: 147 197 253;
+  --ui-accent-soft-border: 30 64 175;
+  --ui-accent-highlight: 96 165 250;
+  --ui-badge-pending-bg: 30 58 138;
+  --ui-badge-pending-ink: 147 197 253;
+  --ui-badge-pending-border: 30 64 175;
+}
+
+html.dark[data-ui-theme="warm-stone"] {
+  --ui-accent: 21 128 61;
+  --ui-accent-hover: 22 163 74;
+  --ui-accent-soft: 20 83 45;
+  --ui-accent-soft-ink: 134 239 172;
+  --ui-accent-soft-border: 22 101 52;
+  --ui-accent-highlight: 251 191 36;
+  --ui-badge-pending-bg: 41 37 36;
+  --ui-badge-pending-ink: 214 211 209;
+  --ui-badge-pending-border: 68 64 60;
+}
+
+html.dark[data-ui-theme="airy-sky"] {
+  --ui-accent: 2 132 199;
+  --ui-accent-hover: 14 165 233;
+  --ui-accent-soft: 12 74 110;
+  --ui-accent-soft-ink: 125 211 252;
+  --ui-accent-soft-border: 7 89 133;
+  --ui-accent-highlight: 56 189 248;
+  --ui-badge-pending-bg: 12 74 110;
+  --ui-badge-pending-ink: 125 211 252;
+  --ui-badge-pending-border: 7 89 133;
+}
+
+html.dark[data-ui-theme="pearl-burgundy"] {
+  --ui-accent: 190 18 60;
+  --ui-accent-hover: 225 29 72;
+  --ui-accent-soft: 136 19 55;
+  --ui-accent-soft-ink: 253 164 175;
+  --ui-accent-soft-border: 159 18 57;
+  --ui-accent-highlight: 251 113 133;
+  --ui-badge-pending-bg: 120 53 15;
+  --ui-badge-pending-ink: 252 211 77;
+  --ui-badge-pending-border: 146 64 14;
+}
+
+/* Semantic canvas & status badges backed by UI theme tokens */
+.ui-canvas-bg {
+  background: linear-gradient(180deg, rgb(var(--ui-canvas-from)) 0%, rgb(var(--ui-canvas-to)) 100%);
+}
+
+.ui-badge-success {
+  background-color: rgb(var(--ui-badge-ok-bg) / 0.85);
+  color: rgb(var(--ui-badge-ok-ink));
+  border: 1px solid rgb(var(--ui-badge-ok-border));
+}
+
+.ui-badge-warning {
+  background-color: rgb(var(--ui-badge-warn-bg) / 0.85);
+  color: rgb(var(--ui-badge-warn-ink));
+  border: 1px solid rgb(var(--ui-badge-warn-border));
+}
+
+.ui-badge-pending {
+  background-color: rgb(var(--ui-badge-pending-bg) / 0.85);
+  color: rgb(var(--ui-badge-pending-ink));
+  border: 1px solid rgb(var(--ui-badge-pending-border));
+}
+
+.ui-badge-danger {
+  background-color: rgb(var(--ui-badge-err-bg) / 0.85);
+  color: rgb(var(--ui-badge-err-ink));
+  border: 1px solid rgb(var(--ui-badge-err-border));
+}
+
+.ui-badge-neutral {
+  background-color: rgb(var(--ui-subtle));
+  color: rgb(var(--ui-body));
+  border: 1px solid rgb(var(--ui-border));
 }

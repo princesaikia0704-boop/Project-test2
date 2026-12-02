@@ -65,24 +65,24 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ui-border pb-3">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">Personal Order History</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-black text-ui-ink">Personal Order History</h1>
+          <p className="text-xs text-ui-muted">
             Track lifecycle approval states and cancel pending supply requests.
           </p>
         </div>
       </div>
 
       {feedbackMessage && (
-        <div className="p-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+        <div className="p-3 ui-badge-success rounded-lg text-xs font-medium">
           {feedbackMessage}
         </div>
       )}
 
       {isLoading ? (
-        <div className="p-12 text-center text-slate-400">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-slate-400" />
+        <div className="p-12 text-center text-ui-muted">
+          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" />
           <p className="text-xs">Loading order history...</p>
         </div>
       ) : orders.length === 0 ? (
@@ -90,7 +90,7 @@ export default function OrdersPage() {
           icon={Package}
           title="No orders found"
           description="You haven't placed any supply requisitions yet."
-          className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800"
+          className="bg-ui-card rounded-xl border border-ui-border shadow-sm"
         />
       ) : (
         <div className="space-y-4">
@@ -102,17 +102,17 @@ export default function OrdersPage() {
               <div
                 key={order.id}
                 data-testid={`order-card-${order.id}`}
-                className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3"
+                className="bg-ui-card rounded-xl border border-ui-border p-5 shadow-sm space-y-3"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-ui-divider pb-3">
                   <div>
                     <div className="flex items-center gap-3">
-                      <span className="font-mono font-bold text-sm text-slate-900 dark:text-white">
+                      <span className="font-mono font-bold text-sm text-ui-ink">
                         {order.orderNumber || order.id}
                       </span>
                       <StatusBadge status={order.status} />
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
+                    <span className="text-xs text-ui-muted mt-1 block">
                       Placed on {new Date(order.createdAt).toLocaleDateString("en-US", {
                         year: "numeric",
                         month: "short",
@@ -125,8 +125,8 @@ export default function OrdersPage() {
 
                   <div className="flex items-center gap-4">
                     <div className="text-right">
-                      <span className="text-xs text-slate-400 block">Total</span>
-                      <span className="text-base font-black text-slate-900 dark:text-white">
+                      <span className="text-xs text-ui-muted block">Total</span>
+                      <span className="text-base font-black text-ui-ink tabular-nums">
                         {formatCurrency(order.totalCents)}
                       </span>
                     </div>
@@ -137,7 +137,7 @@ export default function OrdersPage() {
                         data-testid="cancel-order-btn"
                         onClick={() => handleCancelOrder(order.id)}
                         disabled={cancellingId === order.id}
-                        className="px-3 py-1.5 rounded-lg border border-red-200 dark:border-rose-800/80 text-xs font-semibold text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 transition"
+                        className="px-3 py-1.5 rounded-lg ui-badge-danger text-xs font-semibold hover:opacity-90 transition"
                       >
                         {cancellingId === order.id ? "Cancelling..." : "Cancel Order"}
                       </button>
@@ -149,9 +149,9 @@ export default function OrdersPage() {
                 {isRejected && order.rejectionReason && (
                   <div
                     data-testid="rejection-reason-banner"
-                    className="p-3 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-lg text-xs text-rose-800 dark:text-rose-300 flex items-start gap-2"
+                    className="p-3 ui-badge-danger rounded-lg text-xs flex items-start gap-2"
                   >
-                    <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
                       <span className="font-semibold block">Manager Rejection Comment:</span>
                       <p className="mt-0.5">{order.rejectionReason}</p>

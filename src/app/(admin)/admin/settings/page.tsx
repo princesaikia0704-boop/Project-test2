@@ -35,7 +35,7 @@ import {
 interface StoreConfig {
   auto_approve_limit_cents: number;
   company_name: string;
-  primary_color: string;
+  primary_color?: string;
   logo_url: string;
   notification_email?: string;
   approval_alert_mode?: "instant" | "daily" | "none";
@@ -124,6 +124,17 @@ export default function SettingsPage() {
     const resolvedUiTheme = isValidUiTheme(savedUiTheme) ? savedUiTheme : DEFAULT_UI_THEME;
     setUiTheme(resolvedUiTheme);
     applyUiThemeToDocument(resolvedUiTheme);
+
+    if (localStorage.getItem("app_primary_color")) {
+      localStorage.removeItem("app_primary_color");
+      const root = document.documentElement;
+      ["--accent-500", "--accent-600", "--accent-700", "--accent-dark-fill", "--accent-dark-hover", "--accent-dark-text"].forEach(
+        (prop) => root.style.removeProperty(prop)
+      );
+      if (root.getAttribute("data-accent") === "custom") {
+        root.setAttribute("data-accent", "indigo");
+      }
+    }
 
     const savedCompact = localStorage.getItem("app_compact") === "true";
     setCompactDensity(savedCompact);
@@ -303,53 +314,6 @@ export default function SettingsPage() {
     if (!ok) setWeeklyDigest(previous);
   };
 
-  // Helper to apply dynamic brand color with WCAG-safe dark mode contrast
-  const applyBrandColor = (hex?: string) => {
-    if (!hex || !/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(hex)) return;
-    const clean = hex.replace("#", "");
-    const bigint = parseInt(clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean, 16);
-    if (!isNaN(bigint)) {
-      const r = (bigint >> 16) & 255;
-      const g = (bigint >> 8) & 255;
-      const b = bigint & 255;
-      const rgb = `${r} ${g} ${b}`;
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const maxC = Math.max(r, g, b);
-      const minC = Math.min(r, g, b);
-      const mixWhite = (ratio: number) =>
-        `${Math.round(r + (255 - r) * ratio)} ${Math.round(g + (255 - g) * ratio)} ${Math.round(b + (255 - b) * ratio)}`;
-      const scaleRgb = (factor: number) =>
-        `${Math.round(r * factor)} ${Math.round(g * factor)} ${Math.round(b * factor)}`;
-
-      const root = document.documentElement;
-      root.style.setProperty("--accent-500", rgb);
-      root.style.setProperty("--accent-600", rgb);
-      root.style.setProperty("--accent-700", rgb);
-
-      if (lum < 75) {
-        if (maxC - minC <= 35) {
-          root.style.setProperty("--accent-dark-fill", "79 70 229");
-          root.style.setProperty("--accent-dark-hover", "99 102 241");
-          root.style.setProperty("--accent-dark-text", "129 140 248");
-        } else {
-          root.style.setProperty("--accent-dark-fill", mixWhite(0.35));
-          root.style.setProperty("--accent-dark-hover", mixWhite(0.48));
-          root.style.setProperty("--accent-dark-text", mixWhite(0.65));
-        }
-      } else if (lum < 155) {
-        root.style.setProperty("--accent-dark-fill", rgb);
-        root.style.setProperty("--accent-dark-hover", mixWhite(0.18));
-        root.style.setProperty("--accent-dark-text", mixWhite(0.52));
-      } else {
-        root.style.setProperty("--accent-dark-fill", scaleRgb(0.78));
-        root.style.setProperty("--accent-dark-hover", scaleRgb(0.66));
-        root.style.setProperty("--accent-dark-text", rgb);
-      }
-
-      root.setAttribute("data-accent", "custom");
-    }
-  };
-
   // Fetch Store Config
   const fetchConfig = useCallback(async () => {
     setIsLoading(true);
@@ -364,10 +328,6 @@ export default function SettingsPage() {
         }
         if (conf?.logo_url !== undefined) {
           localStorage.setItem("app_logo_url", conf.logo_url);
-        }
-        if (conf?.primary_color) {
-          localStorage.setItem("app_primary_color", conf.primary_color);
-          applyBrandColor(conf.primary_color);
         }
         if (typeof conf?.notification_email === "string") {
           setNotificationEmail(conf.notification_email);
@@ -418,10 +378,6 @@ export default function SettingsPage() {
         if (updates.company_name) {
           localStorage.setItem("app_company_name", updates.company_name);
           document.title = `${updates.company_name} — Corporate Supply Management`;
-        }
-        if (updates.primary_color) {
-          localStorage.setItem("app_primary_color", updates.primary_color);
-          applyBrandColor(updates.primary_color);
         }
         if (updates.logo_url !== undefined) {
           localStorage.setItem("app_logo_url", updates.logo_url);

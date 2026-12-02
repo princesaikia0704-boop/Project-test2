@@ -684,8 +684,20 @@ export class MockHttpDriver {
 
     // --- ADMIN KPI DASHBOARD (GET /api/admin/kpis) ---
     if (path === '/api/admin/kpis' && method === 'GET') {
+      const now = new Date();
+      const monthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0);
+      const nextMonthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0);
+      const isInCurrentMonth = (createdAt: string) => {
+        const ts = new Date(createdAt).getTime();
+        return Number.isFinite(ts) && ts >= monthStartMs && ts < nextMonthStartMs;
+      };
+
       const approvedOrders = this.state.orders.filter((o) => o.status === 'APPROVED');
-      const spendMtdCents = approvedOrders.reduce((sum, o) => sum + o.totalCents, 0);
+      const spendMtdCents = approvedOrders
+        .filter((o) => isInCurrentMonth(o.createdAt))
+        .reduce((sum, o) => sum + o.totalCents, 0);
+      const totalSpendCents = approvedOrders.reduce((sum, o) => sum + o.totalCents, 0);
+      const monthlyOrderVolume = this.state.orders.filter((o) => isInCurrentMonth(o.createdAt)).length;
       const pendingCount = this.state.orders.filter((o) => o.status === 'PENDING_APPROVAL').length;
       const lowStockCount = this.state.products.filter((p) => p.stockQuantity <= 5).length;
 
@@ -696,7 +708,9 @@ export class MockHttpDriver {
         data: {
           success: true,
           spendMtdCents,
+          totalSpendCents,
           pendingApprovalsCount: pendingCount,
+          monthlyOrderVolume,
           totalOrderVolume: this.state.orders.length,
           lowStockAlertCount: lowStockCount,
         },

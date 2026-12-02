@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import { ProductCard } from "@/components/storefront/ProductCard";
-import { BudgetMeter } from "@/components/storefront/BudgetMeter";
 import { useCart } from "@/lib/cart-context";
 import { useStoreConfig } from "@/hooks/useStoreConfig";
 import { Product, Category } from "@/lib/db/schema";
@@ -10,8 +9,8 @@ import { formatCurrency } from "@/lib/utils";
 import { Search, ArrowUpDown, PackageX, ShieldCheck, Layers } from "lucide-react";
 
 export default function CatalogPage() {
-  const { addToCart, cartTotalCents } = useCart();
-  const { autoApproveLimitCents, budgets } = useStoreConfig();
+  const { addToCart } = useCart();
+  const { autoApproveLimitCents } = useStoreConfig();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -78,44 +77,23 @@ export default function CatalogPage() {
     fetchData();
   }, [debouncedQuery, selectedCategory, sortOrder]);
 
-  const activeBudget = budgets[0];
-
   return (
     <div className="space-y-6">
       {/* Live Corporate Procurement Header Strip */}
-      <div className="bg-ui-card rounded-xl border border-ui-border px-4 py-3 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border font-semibold">
-            <Layers className="w-3.5 h-3.5" />
-            <span>{products.length} Active Supplies</span>
+      <div className="bg-ui-card rounded-xl border border-ui-border px-4 py-3 shadow-sm flex flex-wrap items-center gap-2.5 text-xs">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border font-semibold">
+          <Layers className="w-3.5 h-3.5" />
+          <span>{products.length} Active Supplies</span>
+        </span>
+        {typeof autoApproveLimitCents === "number" && (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ui-badge-success font-medium">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>
+              Auto-approved under <strong>{formatCurrency(autoApproveLimitCents)}</strong>
+            </span>
           </span>
-          {typeof autoApproveLimitCents === "number" && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ui-badge-success font-medium">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>
-                Auto-approved under <strong>{formatCurrency(autoApproveLimitCents)}</strong>
-              </span>
-            </span>
-          )}
-        </div>
-        {activeBudget && (
-          <div className="text-xs text-ui-muted flex items-center gap-2">
-            <span>{activeBudget.departmentName} Remaining:</span>
-            <span className="font-bold text-ui-ink tabular-nums">
-              {formatCurrency(activeBudget.remainingCents)}
-            </span>
-          </div>
         )}
       </div>
-
-      {activeBudget && (
-        <BudgetMeter
-          totalCents={activeBudget.totalCents}
-          remainingCents={activeBudget.remainingCents}
-          cartTotalCents={cartTotalCents}
-          showDetails={false}
-        />
-      )}
 
       {/* Search, Filter & Sort Controls Bar */}
       <div className="bg-ui-card p-4 rounded-xl border border-ui-border shadow-sm space-y-3">

@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { Product } from "@/lib/db/schema";
-import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import { ShoppingCart, Plus, Minus, PackageCheck, AlertCircle, XCircle, ShieldCheck, Clock } from "lucide-react";
 
@@ -152,19 +151,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
         </div>
 
-        {/* Price + Add to Cart Controls */}
-        <div className="pt-2.5 border-t border-ui-divider mt-2 space-y-2.5">
-          <div className="flex items-baseline justify-between">
-            <span className="text-base font-black text-ui-ink tabular-nums">
-              {formatCurrency(product.priceCents)}
-            </span>
-            {quantity > 1 && (
-              <span className="text-[11px] font-medium text-ui-muted tabular-nums">
-                Total: {formatCurrency(lineTotalCents)}
-              </span>
-            )}
-          </div>
-
+        {/* Add to Cart Controls */}
+        <div className="pt-3 border-t border-ui-divider mt-2">
           <div className="flex items-center gap-2">
             {/* Quantity Stepper */}
             <div className="flex items-center rounded-lg border border-ui-border bg-ui-subtle p-0.5">

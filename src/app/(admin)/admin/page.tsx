@@ -19,16 +19,32 @@ import {
 } from "lucide-react";
 
 interface KpiData {
+  monthlyOrderVolume: number;
   totalOrderVolume: number;
   pendingApprovalsCount: number;
   spendMtdCents: number;
+  totalSpendCents: number;
   lowStockAlertCount: number;
 }
 
+interface KpiCardItem {
+  label: string;
+  value: string;
+  periodBadge?: string;
+  icon: React.ReactNode;
+  color: string;
+  iconBg: string;
+  trend?: React.ReactNode;
+  highlight?: boolean;
+  href?: string;
+}
+
 const DEFAULT_KPIS: KpiData = {
+  monthlyOrderVolume: 0,
   totalOrderVolume: 0,
   pendingApprovalsCount: 0,
   spendMtdCents: 0,
+  totalSpendCents: 0,
   lowStockAlertCount: 0,
 };
 
@@ -56,13 +72,16 @@ export default function AdminDashboardPage() {
       else setIsRefreshing(true);
 
       try {
-        const res = await fetch("/api/admin/kpis");
+        const tzOffset = new Date().getTimezoneOffset();
+        const res = await fetch(`/api/admin/kpis?tzOffset=${tzOffset}`);
         if (res.ok) {
           const data = await res.json();
           setKpis({
+            monthlyOrderVolume: data.monthlyOrderVolume ?? 0,
             totalOrderVolume: data.totalOrderVolume ?? 0,
             pendingApprovalsCount: data.pendingApprovalsCount ?? 0,
             spendMtdCents: data.spendMtdCents ?? 0,
+            totalSpendCents: data.totalSpendCents ?? 0,
             lowStockAlertCount: data.lowStockAlertCount ?? 0,
           });
           setError(null);
@@ -101,11 +120,16 @@ export default function AdminDashboardPage() {
 
   // Baseline data ensures cards never vanish from UI even if loading or during error
   const activeKpis = kpis || DEFAULT_KPIS;
+  const currentMonthLabel = new Date().toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+  });
 
-  const kpiCards = [
+  const kpiCards: KpiCardItem[] = [
     {
-      label: "Total Orders",
-      value: activeKpis.totalOrderVolume.toLocaleString(),
+      label: "Monthly Orders (MTD)",
+      value: activeKpis.monthlyOrderVolume.toLocaleString(),
+      periodBadge: currentMonthLabel,
       icon: <ShoppingCart className="w-5 h-5" />,
       color: "bg-ui-accent-soft/75 text-ui-accent-soft-ink border-ui-accent-soft-border",
       iconBg: "bg-ui-card/80 border border-ui-accent-soft-border",
@@ -124,8 +148,9 @@ export default function AdminDashboardPage() {
       href: "/admin/approvals",
     },
     {
-      label: "Total Revenue (MTD)",
+      label: "Monthly Billing (MTD)",
       value: formatCurrency(activeKpis.spendMtdCents),
+      periodBadge: currentMonthLabel,
       icon: <IndianRupee className="w-5 h-5" />,
       color: "ui-badge-success",
       iconBg: "bg-ui-card/80 border border-ui-border",
@@ -231,14 +256,21 @@ export default function AdminDashboardPage() {
                     >
                       {card.icon}
                     </div>
-                    {card.trend && (
-                      <div className="flex items-center gap-1 text-[10px] font-semibold">
-                        {card.trend}
-                      </div>
-                    )}
-                    {card.href && (
-                      <ArrowRight className="w-4 h-4 opacity-50" />
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {card.periodBadge && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-ui-card/80 border border-current/20 opacity-85">
+                          {card.periodBadge}
+                        </span>
+                      )}
+                      {card.trend && (
+                        <div className="flex items-center gap-1 text-[10px] font-semibold">
+                          {card.trend}
+                        </div>
+                      )}
+                      {card.href && (
+                        <ArrowRight className="w-4 h-4 opacity-50" />
+                      )}
+                    </div>
                   </div>
                   <div className="mt-3">
                     <span className="text-2xl font-black tabular-nums">{card.value}</span>
@@ -303,8 +335,11 @@ export default function AdminDashboardPage() {
 
       {/* System Status */}
       <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm">
-        <div className="p-4 border-b border-ui-divider flex items-center justify-between">
-          <h2 className="text-sm font-bold text-ui-ink">System Overview</h2>
+        <div className="p-4 border-b border-ui-divider flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-ui-ink">System Overview</h2>
+            <p className="text-[11px] text-ui-muted">Overall cumulative totals across all time</p>
+          </div>
           <span
             className={`inline-flex items-center gap-1.5 text-[10px] font-semibold px-2.5 py-1 rounded-full ${
               systemStatus === "healthy"
@@ -333,15 +368,15 @@ export default function AdminDashboardPage() {
         <div className="p-6 text-center text-ui-muted">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-left">
             <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg">
-              <span className="text-[10px] text-ui-muted font-medium block">Total Orders</span>
+              <span className="text-[10px] text-ui-muted font-medium block">Total Orders (All-Time)</span>
               <span className="text-lg font-black text-ui-ink tabular-nums">
                 {activeKpis.totalOrderVolume.toLocaleString()}
               </span>
             </div>
             <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg">
-              <span className="text-[10px] text-ui-muted font-medium block">Approved Revenue</span>
+              <span className="text-[10px] text-ui-muted font-medium block">Total Expenditure (All-Time)</span>
               <span className="text-lg font-black text-ui-ink tabular-nums">
-                {formatCurrency(activeKpis.spendMtdCents)}
+                {formatCurrency(activeKpis.totalSpendCents)}
               </span>
             </div>
             <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg">

@@ -3,7 +3,7 @@
 /**
  * Corporate Office Store - Dynamic Rule Builder Component
  * Admin configuration panel for managing store-wide settings:
- * auto-approval threshold, company name, brand color, and logo URL.
+ * auto-approval threshold, company name, and logo URL.
  */
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
@@ -11,11 +11,9 @@ import {
   Settings,
   IndianRupee,
   Building2,
-  Palette,
   ImageIcon,
   RotateCcw,
   Save,
-  Check,
   Upload,
   Loader2,
 } from "lucide-react";
@@ -23,28 +21,11 @@ import { cn } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import { useImageUpload } from "@/hooks/useImageUpload";
 
-const BRAND_COLOR_PALETTE = [
-  { name: "Navy", hex: "#0F172A" },
-  { name: "Slate", hex: "#334155" },
-  { name: "Indigo", hex: "#4F46E5" },
-  { name: "Blue", hex: "#2563EB" },
-  { name: "Sky", hex: "#0284C7" },
-  { name: "Teal", hex: "#0D9488" },
-  { name: "Emerald", hex: "#059669" },
-  { name: "Forest", hex: "#16A34A" },
-  { name: "Amber", hex: "#D97706" },
-  { name: "Orange", hex: "#EA580C" },
-  { name: "Rose", hex: "#E11D48" },
-  { name: "Purple", hex: "#7C3AED" },
-  { name: "Pink", hex: "#DB2777" },
-  { name: "Black", hex: "#18181B" },
-];
-
 // ── Types ────────────────────────────────────────────────────────────────────
 export interface StoreConfig {
   auto_approve_limit_cents: number;
   company_name: string;
-  primary_color: string;
+  primary_color?: string;
   logo_url: string;
 }
 
@@ -64,10 +45,6 @@ function dollarsToCents(dollars: string): number {
   return Math.round(parsed * 100);
 }
 
-function isValidHexColor(color: string): boolean {
-  return /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(color);
-}
-
 // ── Component ────────────────────────────────────────────────────────────────
 export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
   currentConfig,
@@ -78,7 +55,6 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     centsToDollars(currentConfig.auto_approve_limit_cents)
   );
   const [companyName, setCompanyName] = useState(currentConfig.company_name);
-  const [primaryColor, setPrimaryColor] = useState(currentConfig.primary_color);
   const [logoUrl, setLogoUrl] = useState(currentConfig.logo_url);
   const { isUploading, uploadError, uploadImage, clearError } = useImageUpload();
 
@@ -86,7 +62,6 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
   useEffect(() => {
     setApprovalDollars(centsToDollars(currentConfig.auto_approve_limit_cents));
     setCompanyName(currentConfig.company_name);
-    setPrimaryColor(currentConfig.primary_color);
     setLogoUrl(currentConfig.logo_url);
     clearError();
   }, [currentConfig]);
@@ -109,10 +84,9 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     return (
       newCents !== currentConfig.auto_approve_limit_cents ||
       companyName.trim() !== currentConfig.company_name ||
-      primaryColor.trim() !== currentConfig.primary_color ||
       logoUrl.trim() !== currentConfig.logo_url
     );
-  }, [approvalDollars, companyName, primaryColor, logoUrl, currentConfig]);
+  }, [approvalDollars, companyName, logoUrl, currentConfig]);
 
   // ── Validation ─────────────────────────────────────────────────────────
   const validationErrors = useMemo(() => {
@@ -127,14 +101,8 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
       errors.companyName = "Company name is required.";
     }
 
-    if (!primaryColor.trim()) {
-      errors.primaryColor = "Primary color is required.";
-    } else if (!isValidHexColor(primaryColor.trim())) {
-      errors.primaryColor = "Must be a valid hex color (e.g. #0F172A).";
-    }
-
     return errors;
-  }, [approvalDollars, companyName, primaryColor]);
+  }, [approvalDollars, companyName]);
 
   const isFormValid = Object.keys(validationErrors).length === 0;
 
@@ -142,7 +110,6 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
   const handleReset = useCallback(() => {
     setApprovalDollars(centsToDollars(currentConfig.auto_approve_limit_cents));
     setCompanyName(currentConfig.company_name);
-    setPrimaryColor(currentConfig.primary_color);
     setLogoUrl(currentConfig.logo_url);
   }, [currentConfig]);
 
@@ -159,9 +126,6 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     if (companyName.trim() !== currentConfig.company_name) {
       changes.company_name = companyName.trim();
     }
-    if (primaryColor.trim() !== currentConfig.primary_color) {
-      changes.primary_color = primaryColor.trim();
-    }
     if (logoUrl.trim() !== currentConfig.logo_url) {
       changes.logo_url = logoUrl.trim();
     }
@@ -172,7 +136,6 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     hasChanges,
     approvalDollars,
     companyName,
-    primaryColor,
     logoUrl,
     currentConfig,
     onSave,
@@ -262,104 +225,6 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           />
           {validationErrors.companyName && (
             <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.companyName}</p>
-          )}
-        </div>
-
-        {/* Primary Brand Color */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="primary-color"
-              className="flex items-center gap-2 text-sm font-medium text-ui-body"
-            >
-              <Palette className="w-4 h-4 text-ui-muted" />
-              Primary Brand Color
-            </label>
-            <span className="text-xs text-ui-muted font-mono">
-              Selected: <strong className="text-ui-ink">{primaryColor.toUpperCase()}</strong>
-            </span>
-          </div>
-          <p className="text-xs text-ui-muted">
-            Pick a corporate brand color from the visual grid or use the visual color wheel:
-          </p>
-
-          {/* Visual Color Grid Palette */}
-          <div className="p-3 bg-ui-subtle rounded-xl border border-ui-border space-y-3">
-            <div className="grid grid-cols-7 gap-2">
-              {BRAND_COLOR_PALETTE.map((c) => {
-                const isSelected = primaryColor.trim().toUpperCase() === c.hex.toUpperCase();
-                return (
-                  <button
-                    key={c.hex}
-                    type="button"
-                    onClick={() => setPrimaryColor(c.hex)}
-                    title={`${c.name} (${c.hex})`}
-                    className={`group relative h-9 rounded-lg transition-all flex items-center justify-center shadow-sm ${
-                      isSelected
-                        ? "ring-2 ring-offset-2 ring-offset-ui-card ring-ui-accent scale-105 z-10"
-                        : "hover:scale-105 opacity-90 hover:opacity-100"
-                    }`}
-                    style={{ backgroundColor: c.hex }}
-                  >
-                    {isSelected && (
-                      <Check className="w-4 h-4 text-white drop-shadow-md stroke-[2.5]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Visual Color Picker Swatch & Manual Input */}
-            <div className="flex items-center gap-2.5 pt-2 border-t border-ui-divider">
-              <label
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-ui-border bg-ui-card text-xs font-semibold text-ui-body hover:bg-ui-subtle cursor-pointer shadow-sm shrink-0"
-              >
-                <input
-                  type="color"
-                  value={isValidHexColor(primaryColor.trim()) ? primaryColor.trim() : "#0F172A"}
-                  onChange={(e) => setPrimaryColor(e.target.value.toUpperCase())}
-                  className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent"
-                />
-                <span>Visual Color Picker</span>
-              </label>
-
-              <div className="relative flex-1">
-                <input
-                  data-testid="rule-builder-primary-color"
-                  id="primary-color"
-                  type="text"
-                  value={primaryColor}
-                  onChange={(e) => setPrimaryColor(e.target.value)}
-                  maxLength={7}
-                  className={cn(
-                    "w-full px-3 py-1.5 rounded-lg border text-xs text-ui-ink bg-ui-card font-mono focus:outline-none focus:ring-2 transition-shadow",
-                    validationErrors.primaryColor
-                      ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
-                      : "border-ui-border focus:ring-ui-accent/35 focus:border-ui-accent"
-                  )}
-                  placeholder="#0F172A"
-                />
-              </div>
-
-              {/* Color Preview Square */}
-              <div
-                data-testid="rule-builder-color-preview"
-                className="swatch w-8 h-8 rounded-lg border border-ui-border shrink-0 shadow-inner"
-                style={{
-                  backgroundColor: isValidHexColor(primaryColor.trim())
-                    ? primaryColor.trim()
-                    : "#E2E8F0",
-                }}
-                title={
-                  isValidHexColor(primaryColor.trim())
-                    ? primaryColor.trim()
-                    : "Invalid color"
-                }
-              />
-            </div>
-          </div>
-          {validationErrors.primaryColor && (
-            <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.primaryColor}</p>
           )}
         </div>
 

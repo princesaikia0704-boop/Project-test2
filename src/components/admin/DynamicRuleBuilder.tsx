@@ -194,9 +194,6 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           {validationErrors.approvalDollars && (
             <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.approvalDollars}</p>
           )}
-          <p className="text-xs text-ui-muted">
-            Internal value: {dollarsToCents(approvalDollars).toLocaleString()} paisa (₹)
-          </p>
         </div>
 
         {/* Company Name */}

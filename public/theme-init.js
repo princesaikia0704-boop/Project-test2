@@ -27,12 +27,6 @@
     var theme = localStorage.getItem("app_theme");
     if (theme === "dark") {
       root.classList.add("dark");
-    } else if (
-      theme === "system" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches
-    ) {
-      root.classList.add("dark");
     } else {
       root.classList.remove("dark");
     }

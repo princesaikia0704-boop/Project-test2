@@ -16,7 +16,6 @@ import {
   AlertTriangle,
   Sun,
   Moon,
-  Monitor,
   Palette,
   Bell,
   Shield,
@@ -44,7 +43,7 @@ interface StoreConfig {
 }
 
 type SettingsTab = "appearance" | "rules" | "notifications" | "system";
-type ThemeMode = "light" | "dark" | "system";
+type ThemeMode = "light" | "dark";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("appearance");
@@ -117,8 +116,13 @@ export default function SettingsPage() {
   // Initialize Theme from localStorage / DOM on mount
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const savedTheme = (localStorage.getItem("app_theme") as ThemeMode) || "light";
+    const rawTheme = localStorage.getItem("app_theme");
+    const savedTheme: ThemeMode = rawTheme === "dark" ? "dark" : "light";
     setTheme(savedTheme);
+    if (rawTheme && rawTheme !== "light" && rawTheme !== "dark") {
+      localStorage.setItem("app_theme", "light");
+      document.documentElement.classList.remove("dark");
+    }
 
     const savedUiTheme = localStorage.getItem("app_ui_theme");
     const resolvedUiTheme = isValidUiTheme(savedUiTheme) ? savedUiTheme : DEFAULT_UI_THEME;
@@ -159,16 +163,8 @@ export default function SettingsPage() {
     const root = document.documentElement;
     if (newTheme === "dark") {
       root.classList.add("dark");
-    } else if (newTheme === "light") {
-      root.classList.remove("dark");
     } else {
-      // System mode
-      const isSystemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      if (isSystemDark) {
-        root.classList.add("dark");
-      } else {
-        root.classList.remove("dark");
-      }
+      root.classList.remove("dark");
     }
   };
 
@@ -724,11 +720,11 @@ export default function SettingsPage() {
                 Display Theme Mode
               </h2>
               <p className="text-xs text-ui-muted mt-0.5">
-                Select your preferred lighting mode. Switches between daylight mode, dark mode, or auto-sync with your OS.
+                Select your preferred lighting mode. Switches cleanly between daylight mode and dark mode.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Light Mode Option */}
               <button
                 type="button"
@@ -773,31 +769,6 @@ export default function SettingsPage() {
                   Deep slate & charcoal surfaces adapted to your selected Portal Visual Theme.
                 </span>
                 {theme === "dark" && (
-                  <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-ui-accent text-ui-accent-ink flex items-center justify-center">
-                    <Check className="w-3 h-3" />
-                  </span>
-                )}
-              </button>
-
-              {/* System Option */}
-              <button
-                type="button"
-                data-testid="theme-system-btn"
-                onClick={() => handleThemeChange("system")}
-                className={`relative flex flex-col items-start p-4 rounded-xl border-2 text-left transition-all ${
-                  theme === "system"
-                    ? "border-ui-accent bg-ui-accent-soft/45 ring-1 ring-ui-accent"
-                    : "border-ui-border hover:border-ui-accent/50 bg-ui-card"
-                }`}
-              >
-                <div className="w-8 h-8 rounded-lg bg-ui-subtle border border-ui-border flex items-center justify-center text-ui-body mb-3">
-                  <Monitor className="w-4 h-4" />
-                </div>
-                <span className="font-bold text-sm text-ui-ink">System Auto</span>
-                <span className="text-[11px] text-ui-muted mt-1">
-                  Automatically syncs with your computer&apos;s day/night system settings.
-                </span>
-                {theme === "system" && (
                   <span className="absolute top-3 right-3 w-5 h-5 rounded-full bg-ui-accent text-ui-accent-ink flex items-center justify-center">
                     <Check className="w-3 h-3" />
                   </span>

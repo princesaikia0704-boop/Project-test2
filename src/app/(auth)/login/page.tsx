@@ -349,14 +349,14 @@ function LoginContent() {
 
   if (isLoadingStatus) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+      <div className="dark min-h-screen bg-slate-950 flex items-center justify-center">
         <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+    <div className="dark min-h-screen bg-slate-950 flex items-center justify-center p-4">
       <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6">
         {/* Header */}
         <div className="text-center space-y-2">

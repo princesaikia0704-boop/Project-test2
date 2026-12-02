@@ -153,7 +153,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }
               onClick={handleAdd}
               disabled={isOutOfStock || !product.isActive || isAdding}
               className={`flex-1 flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-white transition-all ${isOutOfStock
-                  ? "bg-slate-300 dark:bg-slate-800 cursor-not-allowed text-slate-500"
+                  ? "bg-slate-300 dark:bg-slate-800 cursor-not-allowed text-slate-500 dark:text-slate-400"
                   : isAdding
                     ? "bg-emerald-600"
                     : "bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-95 shadow-sm"

@@ -222,7 +222,7 @@ export default function AdminDashboardPage() {
                   {...(wrapperProps as any)}
                   data-testid={`kpi-card-${card.label.toLowerCase().replace(/[\s()]/g, "-")}`}
                   className={`rounded-xl border p-5 shadow-sm transition hover:shadow-md ${card.color} ${
-                    card.highlight ? "ring-2 ring-offset-1 ring-current/20" : ""
+                    card.highlight ? "ring-2 ring-offset-1 dark:ring-offset-slate-950 ring-current/20" : ""
                   }`}
                 >
                   <div className="flex items-start justify-between">

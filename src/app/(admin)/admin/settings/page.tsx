@@ -284,17 +284,50 @@ export default function SettingsPage() {
     if (!ok) setWeeklyDigest(previous);
   };
 
-  // Helper to apply dynamic brand color
+  // Helper to apply dynamic brand color with WCAG-safe dark mode contrast
   const applyBrandColor = (hex?: string) => {
     if (!hex || !/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(hex)) return;
     const clean = hex.replace("#", "");
     const bigint = parseInt(clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean, 16);
     if (!isNaN(bigint)) {
-      const rgb = `${(bigint >> 16) & 255} ${(bigint >> 8) & 255} ${bigint & 255}`;
-      document.documentElement.style.setProperty("--accent-500", rgb);
-      document.documentElement.style.setProperty("--accent-600", rgb);
-      document.documentElement.style.setProperty("--accent-700", rgb);
-      document.documentElement.setAttribute("data-accent", "custom");
+      const r = (bigint >> 16) & 255;
+      const g = (bigint >> 8) & 255;
+      const b = bigint & 255;
+      const rgb = `${r} ${g} ${b}`;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const mixWhite = (ratio: number) =>
+        `${Math.round(r + (255 - r) * ratio)} ${Math.round(g + (255 - g) * ratio)} ${Math.round(b + (255 - b) * ratio)}`;
+      const scaleRgb = (factor: number) =>
+        `${Math.round(r * factor)} ${Math.round(g * factor)} ${Math.round(b * factor)}`;
+
+      const root = document.documentElement;
+      root.style.setProperty("--accent-500", rgb);
+      root.style.setProperty("--accent-600", rgb);
+      root.style.setProperty("--accent-700", rgb);
+
+      if (lum < 75) {
+        if (maxC - minC <= 35) {
+          root.style.setProperty("--accent-dark-fill", "79 70 229");
+          root.style.setProperty("--accent-dark-hover", "99 102 241");
+          root.style.setProperty("--accent-dark-text", "129 140 248");
+        } else {
+          root.style.setProperty("--accent-dark-fill", mixWhite(0.35));
+          root.style.setProperty("--accent-dark-hover", mixWhite(0.48));
+          root.style.setProperty("--accent-dark-text", mixWhite(0.65));
+        }
+      } else if (lum < 155) {
+        root.style.setProperty("--accent-dark-fill", rgb);
+        root.style.setProperty("--accent-dark-hover", mixWhite(0.18));
+        root.style.setProperty("--accent-dark-text", mixWhite(0.52));
+      } else {
+        root.style.setProperty("--accent-dark-fill", scaleRgb(0.78));
+        root.style.setProperty("--accent-dark-hover", scaleRgb(0.66));
+        root.style.setProperty("--accent-dark-text", rgb);
+      }
+
+      root.setAttribute("data-accent", "custom");
     }
   };
 
@@ -605,7 +638,7 @@ export default function SettingsPage() {
       {/* Global Feedback Banner */}
       {systemFeedback && (
         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-          <Sparkles className="w-4 h-4 shrink-0 text-emerald-600" />
+          <Sparkles className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>{systemFeedback}</span>
         </div>
       )}
@@ -639,7 +672,7 @@ export default function SettingsPage() {
                     : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900"
                 }`}
               >
-                <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center text-amber-600 mb-3">
+                <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center text-amber-600 dark:text-amber-400 mb-3">
                   <Sun className="w-4 h-4" />
                 </div>
                 <span className="font-bold text-sm text-slate-900 dark:text-white">Light Mode</span>
@@ -725,7 +758,7 @@ export default function SettingsPage() {
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                className={`toggle-knob pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
                   compactDensity ? "translate-x-5" : "translate-x-0"
                 }`}
               />
@@ -898,7 +931,7 @@ export default function SettingsPage() {
                 }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                  className={`toggle-knob pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
                     lowStockAlerts ? "translate-x-5" : "translate-x-0"
                   }`}
                 />
@@ -923,7 +956,7 @@ export default function SettingsPage() {
                 }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                  className={`toggle-knob pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
                     weeklyDigest ? "translate-x-5" : "translate-x-0"
                   }`}
                 />
@@ -1084,7 +1117,7 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("appearance")}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 transition"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition"
           >
             Return to Appearance
           </button>

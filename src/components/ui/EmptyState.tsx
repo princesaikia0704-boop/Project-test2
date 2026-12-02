@@ -40,7 +40,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       <div className="space-y-1">
         <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</p>
         {description && (
-          <p className="text-xs text-slate-400 dark:text-slate-500 max-w-xs">{description}</p>
+          <p className="text-xs text-slate-400 dark:text-slate-400 max-w-xs">{description}</p>
         )}
       </div>
 

@@ -217,7 +217,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 disabled={isSubmitting}
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-bold text-white transition-all ${
                   isSubmitting
-                    ? "bg-slate-400 dark:bg-slate-800 cursor-not-allowed text-slate-500"
+                    ? "bg-slate-400 dark:bg-slate-800 cursor-not-allowed text-slate-500 dark:text-slate-400"
                     : "bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-95 shadow"
                 }`}
               >

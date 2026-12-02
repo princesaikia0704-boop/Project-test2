@@ -222,7 +222,7 @@ export default function CartPage() {
               disabled={isSubmitting}
               className={`w-full py-3 rounded-xl font-bold text-xs text-white flex items-center justify-center gap-2 transition shadow-sm ${
                 isSubmitting
-                  ? "bg-slate-300 dark:bg-slate-800 cursor-not-allowed text-slate-500"
+                  ? "bg-slate-300 dark:bg-slate-800 cursor-not-allowed text-slate-500 dark:text-slate-400"
                   : "bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-98"
               }`}
             >

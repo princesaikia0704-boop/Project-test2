@@ -223,13 +223,13 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               className={cn(
                 "w-full pl-8 pr-4 py-2.5 rounded-lg border text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 font-semibold focus:outline-none focus:ring-2 focus:border-transparent transition-shadow",
                 validationErrors.approvalDollars
-                  ? "border-red-300 focus:ring-red-400"
+                  ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
                   : "border-slate-300 dark:border-slate-700 focus:ring-slate-500"
               )}
             />
           </div>
           {validationErrors.approvalDollars && (
-            <p className="text-xs text-red-600">{validationErrors.approvalDollars}</p>
+            <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.approvalDollars}</p>
           )}
           <p className="text-xs text-slate-400 dark:text-slate-500">
             Internal value: {dollarsToCents(approvalDollars).toLocaleString()} paisa (₹)
@@ -255,13 +255,13 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
             className={cn(
               "w-full px-4 py-2.5 rounded-lg border text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:border-transparent transition-shadow",
               validationErrors.companyName
-                ? "border-red-300 focus:ring-red-400"
+                ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
                 : "border-slate-300 dark:border-slate-700 focus:ring-slate-500"
             )}
             placeholder="e.g. Acme Corporation"
           />
           {validationErrors.companyName && (
-            <p className="text-xs text-red-600">{validationErrors.companyName}</p>
+            <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.companyName}</p>
           )}
         </div>
 
@@ -296,7 +296,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                     title={`${c.name} (${c.hex})`}
                     className={`group relative h-9 rounded-lg transition-all flex items-center justify-center shadow-sm ${
                       isSelected
-                        ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-white scale-105 z-10"
+                        ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 ring-slate-900 dark:ring-white scale-105 z-10"
                         : "hover:scale-105 opacity-90 hover:opacity-100"
                     }`}
                     style={{ backgroundColor: c.hex }}
@@ -334,7 +334,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                   className={cn(
                     "w-full px-3 py-1.5 rounded-lg border text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 font-mono focus:outline-none focus:ring-1 transition-shadow",
                     validationErrors.primaryColor
-                      ? "border-red-300 focus:ring-red-400"
+                      ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
                       : "border-slate-300 dark:border-slate-700 focus:ring-slate-500"
                   )}
                   placeholder="#0F172A"
@@ -344,7 +344,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               {/* Color Preview Square */}
               <div
                 data-testid="rule-builder-color-preview"
-                className="w-8 h-8 rounded-lg border border-slate-300 dark:border-slate-600 shrink-0 shadow-inner"
+                className="swatch w-8 h-8 rounded-lg border border-slate-300 dark:border-slate-600 shrink-0 shadow-inner"
                 style={{
                   backgroundColor: isValidHexColor(primaryColor.trim())
                     ? primaryColor.trim()
@@ -359,7 +359,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
             </div>
           </div>
           {validationErrors.primaryColor && (
-            <p className="text-xs text-red-600">{validationErrors.primaryColor}</p>
+            <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.primaryColor}</p>
           )}
         </div>
 

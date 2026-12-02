@@ -39,7 +39,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
             {error.message || "An unexpected error occurred. Please try again."}
           </p>
           {error.digest && (
-            <p className="text-xs text-slate-400 dark:text-slate-600 mt-1 font-mono">
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-mono">
               Error ID: {error.digest}
             </p>
           )}

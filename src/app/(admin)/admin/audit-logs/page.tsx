@@ -151,9 +151,9 @@ export default function AuditLogsPage() {
     if (!isOldObj && !isNewObj) {
       return (
         <div className="text-xs">
-          <span className="text-rose-600 line-through mr-2">{String(oldVal ?? "—")}</span>
+          <span className="text-rose-600 dark:text-rose-400 line-through mr-2">{String(oldVal ?? "—")}</span>
           <ArrowRight className="inline w-3 h-3 text-slate-400 mr-2" />
-          <span className="text-emerald-700 font-semibold">{String(newVal ?? "—")}</span>
+          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{String(newVal ?? "—")}</span>
         </div>
       );
     }
@@ -174,24 +174,24 @@ export default function AuditLogsPage() {
             <div
               key={key}
               className={`flex items-start gap-2 text-xs px-2 py-1 rounded ${
-                changed ? "bg-amber-50/50" : ""
+                changed ? "bg-amber-50/70 dark:bg-amber-950/35" : ""
               }`}
             >
-              <span className="font-mono font-semibold text-slate-500 min-w-[120px] shrink-0">
+              <span className="font-mono font-semibold text-slate-500 dark:text-slate-400 min-w-[120px] shrink-0">
                 {key}:
               </span>
               {changed ? (
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
-                  <span className="text-rose-600 line-through break-all">
+                  <span className="text-rose-600 dark:text-rose-400 line-through break-all">
                     {oldV !== undefined ? (typeof oldV === "object" ? JSON.stringify(oldV) : String(oldV)) : "—"}
                   </span>
                   <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
-                  <span className="text-emerald-700 font-semibold break-all">
+                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold break-all">
                     {newV !== undefined ? (typeof newV === "object" ? JSON.stringify(newV) : String(newV)) : "—"}
                   </span>
                 </div>
               ) : (
-                <span className="text-slate-500 break-all">
+                <span className="text-slate-500 dark:text-slate-400 break-all">
                   {JSON.stringify(newV ?? oldV)}
                 </span>
               )}
@@ -326,12 +326,12 @@ export default function AuditLogsPage() {
 
       {/* Access Restriction or Error Alert */}
       {errorMessage && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-xl flex items-center justify-between gap-3 text-xs">
+        <div className="bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 px-4 py-3 rounded-xl flex items-center justify-between gap-3 text-xs">
           <span>{errorMessage}</span>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="text-amber-700 hover:text-amber-900 font-bold"
+            className="text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-100 font-bold"
           >
             ✕
           </button>

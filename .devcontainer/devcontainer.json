@@ -1,7 +1,12 @@
 {
   "name": "Corporate Office Store DevContainer",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
-  "forwardPorts": [3000, 4983, 5432, 6379],
+  "forwardPorts": [
+    3000,
+    4983,
+    5432,
+    6379
+  ],
   "customizations": {
     "vscode": {
       "settings": {
@@ -16,8 +21,14 @@
           "typescriptreact": "javascript"
         },
         "tailwindCSS.experimental.classRegex": [
-          ["cva\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]"],
-          ["cn\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]"]
+          [
+            "cva\\(([^)]*)\\)",
+            "[\"'`]([^\"'`]*).*?[\"'`]"
+          ],
+          [
+            "cn\\(([^)]*)\\)",
+            "[\"'`]([^\"'`]*).*?[\"'`]"
+          ]
         ]
       },
       "extensions": [

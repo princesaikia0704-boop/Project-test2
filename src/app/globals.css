@@ -674,3 +674,9 @@ html.dark[data-ui-theme="pearl-burgundy"] {
   color: rgb(var(--ui-body));
   border: 1px solid rgb(var(--ui-border));
 }
+
+/* Hide browser-native password reveal button when custom eye toggle is rendered */
+input[data-custom-password-input]::-ms-reveal,
+input[data-custom-password-input]::-ms-clear {
+  display: none;
+}

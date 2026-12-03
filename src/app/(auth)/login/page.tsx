@@ -18,6 +18,8 @@ import {
   Users,
   X,
   ArrowLeft,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import Link from "next/link";
 import { sanitizeRedirectPath } from "@/lib/security/url";
@@ -85,6 +87,57 @@ const DEMO_PERSONAS = [
 
 function getDefaultTargetForRole(role?: string | null): string {
   return role === "ADMIN" || role === "MANAGER" ? "/admin" : "/";
+}
+
+interface PasswordInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  autoComplete: string;
+  minLength?: number;
+  testId?: string;
+}
+
+/**
+ * Password field with an accessible inline visibility toggle that resets on unmount.
+ */
+function PasswordInput({
+  value,
+  onChange,
+  placeholder,
+  autoComplete,
+  minLength,
+  testId,
+}: PasswordInputProps) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="relative">
+      <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <input
+        data-testid={testId}
+        data-custom-password-input="true"
+        type={visible ? "text" : "password"}
+        required
+        minLength={minLength}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((prev) => !prev)}
+        aria-label={visible ? "Hide password" : "Show password"}
+        aria-pressed={visible}
+        title={visible ? "Hide password" : "Show password"}
+        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/60 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+      >
+        {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    </div>
+  );
 }
 
 function LoginContent() {
@@ -543,18 +596,13 @@ function LoginContent() {
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Password
                   </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
+                  <PasswordInput
+                    testId="signin-password-input"
+                    value={password}
+                    onChange={setPassword}
+                    placeholder="Enter your password"
+                    autoComplete="current-password"
+                  />
                 </div>
 
                 <button
@@ -611,19 +659,14 @@ function LoginContent() {
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Strong Password
                   </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="password"
-                      required
-                      minLength={12}
-                      autoComplete="new-password"
-                      value={regPassword}
-                      onChange={(e) => setRegPassword(e.target.value)}
-                      placeholder="Min 12 chars (upper, lower, digit, symbol)"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
+                  <PasswordInput
+                    testId="register-password-input"
+                    value={regPassword}
+                    onChange={setRegPassword}
+                    placeholder="Min 12 chars (upper, lower, digit, symbol)"
+                    autoComplete="new-password"
+                    minLength={12}
+                  />
                 </div>
 
                 <button
@@ -698,19 +741,14 @@ function LoginContent() {
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                     New Strong Password
                   </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="password"
-                      required
-                      minLength={12}
-                      autoComplete="new-password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Min 12 chars (upper, lower, digit, symbol)"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
+                  <PasswordInput
+                    testId="reset-password-input"
+                    value={newPassword}
+                    onChange={setNewPassword}
+                    placeholder="Min 12 chars (upper, lower, digit, symbol)"
+                    autoComplete="new-password"
+                    minLength={12}
+                  />
                 </div>
 
                 <button

@@ -20,21 +20,6 @@ export default function CatalogPage() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [sortOrder, setSortOrder] = useState<string>("price-asc");
-  const [isSeeding, setIsSeeding] = useState(false);
-
-  const handleSeed = async () => {
-    setIsSeeding(true);
-    try {
-      const res = await fetch("/api/admin/seed", { method: "POST" });
-      if (res.ok) {
-        window.location.reload();
-      }
-    } catch {
-      // Ignored
-    } finally {
-      setIsSeeding(false);
-    }
-  };
 
   // 300ms Debounce Implementation (Feature F15)
   useEffect(() => {
@@ -170,7 +155,7 @@ export default function CatalogPage() {
           <PackageX className="w-16 h-16 mx-auto mb-3 opacity-50" />
           <h3 className="text-base font-semibold text-ui-ink mb-1">No products found</h3>
           <p className="text-xs text-ui-muted mb-4">
-            No matching supplies were found in the catalog. Adjust your filters or seed initial items.
+            No matching supplies were found in the catalog. Adjust your search or category filters.
           </p>
           <div className="flex items-center justify-center gap-3">
             <button
@@ -182,14 +167,6 @@ export default function CatalogPage() {
               className="px-4 py-2 rounded-lg bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink text-xs font-semibold transition shadow-sm"
             >
               Reset Filters
-            </button>
-            <button
-              type="button"
-              onClick={handleSeed}
-              disabled={isSeeding}
-              className="px-4 py-2 rounded-lg border border-ui-accent-soft-border bg-ui-accent-soft text-ui-accent-soft-ink text-xs font-semibold hover:opacity-90 transition disabled:opacity-50"
-            >
-              {isSeeding ? "Seeding Database..." : "Seed Sample Products"}
             </button>
           </div>
         </div>

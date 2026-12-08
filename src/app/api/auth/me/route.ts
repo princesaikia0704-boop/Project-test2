@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiReliability, getRequestAuth } from "@/lib/http/api-handler";
-import { isClerkConfigured, isDemoAuthEnabled } from "@/lib/mock/utils";
+import { isClerkConfigured } from "@/lib/mock/utils";
 import { resolveSavedAccounts } from "@/lib/auth/server-auth";
 
 export const GET = withApiReliability(async (req: NextRequest) => {
@@ -22,7 +22,6 @@ export const GET = withApiReliability(async (req: NextRequest) => {
         : null,
       accounts,
       clerkEnabled: isClerkConfigured(),
-      demoModeEnabled: isDemoAuthEnabled(),
     },
     {
       status: 200,

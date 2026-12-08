@@ -14,7 +14,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  Sparkles,
   Users,
   X,
   ArrowLeft,
@@ -32,7 +31,7 @@ interface SavedAccount {
   email: string;
   role: "EMPLOYEE" | "MANAGER" | "ADMIN";
   departmentId: string;
-  authProvider: "session" | "demo";
+  authProvider: "session";
   isActive: boolean;
 }
 
@@ -47,43 +46,7 @@ interface AuthStatusResponse {
   } | null;
   accounts?: SavedAccount[];
   clerkEnabled: boolean;
-  demoModeEnabled: boolean;
 }
-
-const DEMO_PERSONAS = [
-  {
-    id: "user-alice-emp",
-    name: "Alice Vance",
-    role: "EMPLOYEE" as const,
-    department: "Engineering",
-    email: "alice@company.com",
-    targetPath: "/",
-  },
-  {
-    id: "user-bob-emp",
-    name: "Bob Miller",
-    role: "EMPLOYEE" as const,
-    department: "Marketing",
-    email: "bob@company.com",
-    targetPath: "/",
-  },
-  {
-    id: "user-carol-mgr",
-    name: "Carol Chen",
-    role: "MANAGER" as const,
-    department: "Engineering",
-    email: "carol@company.com",
-    targetPath: "/admin",
-  },
-  {
-    id: "user-dave-adm",
-    name: "Dave Vance",
-    role: "ADMIN" as const,
-    department: "Operations",
-    email: "dave@company.com",
-    targetPath: "/admin",
-  },
-];
 
 function getDefaultTargetForRole(role?: string | null): string {
   return role === "ADMIN" || role === "MANAGER" ? "/admin" : "/";
@@ -368,33 +331,6 @@ function LoginContent() {
       if (res.ok) {
         setSavedAccounts((prev) => prev.filter((a) => a.id !== accountId));
       }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDemoSignIn = async (persona: (typeof DEMO_PERSONAS)[number]) => {
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setIsSubmitting(true);
-
-    try {
-      const res = await fetch("/api/auth/demo-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ personaId: persona.id }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setErrorMessage(data.message || "Demo sign-in is disabled.");
-        return;
-      }
-
-      const target = sanitizeRedirectPath(rawRedirect, persona.targetPath);
-      window.location.assign(target);
-    } catch {
-      setErrorMessage("Failed to start demo session.");
     } finally {
       setIsSubmitting(false);
     }
@@ -762,37 +698,6 @@ function LoginContent() {
               </form>
             )}
           </>
-        )}
-
-        {/* Development-only Demo Personas (explicitly gated by server demoModeEnabled flag) */}
-        {authStatus?.demoModeEnabled && (
-          <div className="pt-4 border-t border-slate-800 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
-              <Sparkles className="w-4 h-4" />
-              <span>Sandbox Demo Quick Sign-In (Non-Production Only)</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {DEMO_PERSONAS.map((persona) => (
-                <button
-                  key={persona.id}
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => handleDemoSignIn(persona)}
-                  className="flex flex-col text-left p-3 rounded-xl border border-slate-800 bg-slate-950/60 hover:bg-slate-800 hover:border-indigo-500/40 transition disabled:opacity-50"
-                >
-                  <div className="flex items-center justify-between w-full mb-1">
-                    <span className="text-xs font-bold text-white">{persona.name}</span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">
-                      {persona.role}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-slate-400">
-                    {persona.department} &bull; {persona.email}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
         )}
 
         <div className="pt-3 border-t border-slate-800 flex items-center justify-center gap-2 text-[11px] text-slate-500">

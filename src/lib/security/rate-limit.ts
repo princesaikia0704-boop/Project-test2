@@ -81,8 +81,7 @@ export function selectRateLimitPolicy(pathname: string, method: string): RateLim
   }
   if (
     (pathname === "/api/orders" && method === "POST") ||
-    pathname.startsWith("/api/admin/upload") ||
-    pathname === "/api/admin/seed"
+    pathname.startsWith("/api/admin/upload")
   ) {
     return RATE_LIMIT_POLICIES.MUTATION;
   }

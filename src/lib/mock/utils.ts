@@ -80,13 +80,3 @@ export function isClerkConfigured(): boolean {
     /^sk_(test|live)_[A-Za-z0-9_-]{16,}$/.test(sk)
   );
 }
-
-/**
- * Demo persona switching is strictly disabled in production unless explicitly
- * opted in via ALLOW_DEMO_AUTH="true" (and never when Clerk is active).
- */
-export function isDemoAuthEnabled(): boolean {
-  if (isClerkConfigured()) return false;
-  if (process.env.ALLOW_DEMO_AUTH === "true") return true;
-  return process.env.NODE_ENV !== "production" && process.env.ENABLE_MOCK_SERVICES === "true";
-}

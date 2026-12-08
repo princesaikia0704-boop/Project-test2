@@ -13,7 +13,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { clerkMiddleware } from "@clerk/nextjs/server";
-import { isClerkConfigured, isDemoAuthEnabled } from "@/lib/mock/utils";
+import { isClerkConfigured } from "@/lib/mock/utils";
 import {
   SESSION_COOKIE_NAME,
   UserRole,
@@ -212,7 +212,7 @@ async function handleCoreMiddleware(
   } else {
     const rawCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
     const verified = await verifySessionToken(rawCookie);
-    if (verified && (!verified.demo || isDemoAuthEnabled())) {
+    if (verified && !verified.demo) {
       sessionUserId = verified.sub;
       sessionRole = verified.role;
     }

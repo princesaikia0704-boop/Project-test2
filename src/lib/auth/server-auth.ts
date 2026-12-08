@@ -7,7 +7,7 @@
 import type { NextRequest } from "next/server";
 import { eq, inArray } from "drizzle-orm";
 import { db, schema, mockDataStore } from "@/lib/db";
-import { isClerkConfigured, isDatabaseMocked, isDemoAuthEnabled } from "@/lib/mock/utils";
+import { isClerkConfigured, isDatabaseMocked } from "@/lib/mock/utils";
 import { isUuid } from "@/lib/utils";
 import {
   ACCOUNTS_COOKIE_NAME,
@@ -27,44 +27,10 @@ export interface AuthenticatedUser {
   departmentId: string;
   email: string;
   name: string;
-  authProvider: "clerk" | "session" | "demo";
+  authProvider: "clerk" | "session";
 }
 
 const DEFAULT_DEPARTMENT_UUID = "10000000-0000-0000-0000-000000000001";
-
-export const DEMO_PERSONAS: Record<
-  string,
-  { id: string; role: UserRole; departmentId: string; name: string; email: string }
-> = {
-  "user-alice-emp": {
-    id: "30000000-0000-0000-0000-000000000001",
-    role: "EMPLOYEE",
-    departmentId: "10000000-0000-0000-0000-000000000001",
-    name: "Alice Engineer",
-    email: "alice@company.com",
-  },
-  "user-bob-emp": {
-    id: "30000000-0000-0000-0000-000000000004",
-    role: "EMPLOYEE",
-    departmentId: "10000000-0000-0000-0000-000000000001",
-    name: "Bob Staff Engineer",
-    email: "bob@company.com",
-  },
-  "user-carol-mgr": {
-    id: "30000000-0000-0000-0000-000000000002",
-    role: "MANAGER",
-    departmentId: "10000000-0000-0000-0000-000000000001",
-    name: "Carol Manager",
-    email: "carol@company.com",
-  },
-  "user-dave-adm": {
-    id: "30000000-0000-0000-0000-000000000003",
-    role: "ADMIN",
-    departmentId: "10000000-0000-0000-0000-000000000005",
-    name: "Dave Administrator",
-    email: "dave@company.com",
-  },
-};
 
 async function resolveClerkAuthenticatedUser(): Promise<AuthenticatedUser | null> {
   try {
@@ -206,7 +172,7 @@ export async function resolveServerSession(
     if (clerkSession) return clerkSession;
   }
 
-  // 2. Signed HttpOnly session cookie (issued by /api/auth/login, /register, or /demo-session)
+  // 2. Signed HttpOnly session cookie (issued by /api/auth/login or /register)
   const rawToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) return null;
 
@@ -215,28 +181,18 @@ export async function resolveServerSession(
     return null;
   }
 
-  // Strictly disallow demo session tokens when demo auth is disabled (e.g. production)
+  // Reject legacy demo session tokens
   if (payload.demo) {
-    if (!isDemoAuthEnabled()) {
-      logSecurityEvent({
-        event: "PRIVILEGE_ESCALATION_ATTEMPT",
-        severity: "HIGH",
-        userId: payload.sub,
-        role: payload.role,
-        path: req.nextUrl?.pathname,
-        method: req.method,
-        reason: "Demo session token presented while demo auth is disabled",
-      });
-      return null;
-    }
-    return {
-      id: payload.sub,
+    logSecurityEvent({
+      event: "PRIVILEGE_ESCALATION_ATTEMPT",
+      severity: "HIGH",
+      userId: payload.sub,
       role: payload.role,
-      departmentId: payload.dept || DEFAULT_DEPARTMENT_UUID,
-      email: payload.email,
-      name: payload.name,
-      authProvider: "demo",
-    };
+      path: req.nextUrl?.pathname,
+      method: req.method,
+      reason: "Legacy demo session token rejected",
+    });
+    return null;
   }
 
   // 3. Verify live user status & sessionVersion against authoritative data store
@@ -305,15 +261,13 @@ export interface SavedAccountSummary {
   email: string;
   role: UserRole;
   departmentId: string;
-  authProvider: "session" | "demo";
+  authProvider: "session";
   isActive: boolean;
 }
 
 async function getCandidateAccountPayloads(req: NextRequest): Promise<SessionPayload[]> {
-  const allowDemo = isDemoAuthEnabled();
   const entries = await verifyAccountTokens(
-    req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value,
-    allowDemo
+    req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value
   );
   const payloads = entries.map((e) => e.payload);
   const seen = new Set(payloads.map((p) => p.sub));
@@ -321,7 +275,7 @@ async function getCandidateAccountPayloads(req: NextRequest): Promise<SessionPay
   const activeToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (activeToken) {
     const activePayload = await verifySessionToken(activeToken);
-    if (activePayload && (!activePayload.demo || allowDemo) && !seen.has(activePayload.sub)) {
+    if (activePayload && !activePayload.demo && !seen.has(activePayload.sub)) {
       payloads.unshift(activePayload);
     }
   }
@@ -339,7 +293,6 @@ export async function resolveSavedAccounts(
   const payloads = await getCandidateAccountPayloads(req);
   if (payloads.length === 0) return [];
 
-  const allowDemo = isDemoAuthEnabled();
   const summaries: SavedAccountSummary[] = [];
   const dbUuids = payloads
     .filter((p) => !p.demo && isUuid(p.sub))
@@ -380,19 +333,7 @@ export async function resolveSavedAccounts(
   }
 
   for (const payload of payloads) {
-    if (payload.demo) {
-      if (!allowDemo) continue;
-      summaries.push({
-        id: payload.sub,
-        name: payload.name,
-        email: payload.email,
-        role: payload.role,
-        departmentId: payload.dept || DEFAULT_DEPARTMENT_UUID,
-        authProvider: "demo",
-        isActive: Boolean(activeUserId && activeUserId === payload.sub),
-      });
-      continue;
-    }
+    if (payload.demo) continue;
 
     if (isDatabaseMocked()) {
       const mockUser = mockDataStore.findUserById(payload.sub);
@@ -436,29 +377,7 @@ export async function verifyAndRefreshSavedAccount(
   const matching = payloads.find((p) => p.sub === targetUserId);
   if (!matching) return null;
 
-  if (matching.demo) {
-    if (!isDemoAuthEnabled()) return null;
-    const token = await signSessionToken({
-      sub: matching.sub,
-      role: matching.role,
-      dept: matching.dept || DEFAULT_DEPARTMENT_UUID,
-      email: matching.email,
-      name: matching.name,
-      ver: matching.ver,
-      demo: true,
-    });
-    return {
-      token,
-      user: {
-        id: matching.sub,
-        role: matching.role,
-        departmentId: matching.dept || DEFAULT_DEPARTMENT_UUID,
-        email: matching.email,
-        name: matching.name,
-        authProvider: "demo",
-      },
-    };
-  }
+  if (matching.demo) return null;
 
   if (isDatabaseMocked()) {
     const mockUser = mockDataStore.findUserById(matching.sub);

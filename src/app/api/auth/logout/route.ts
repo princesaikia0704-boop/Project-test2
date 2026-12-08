@@ -6,7 +6,6 @@ import {
   setSavedAccountsCookie,
   verifyAccountTokens,
 } from "@/lib/auth/session";
-import { isDemoAuthEnabled } from "@/lib/mock/utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 
@@ -50,7 +49,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
 
   const removeId = targetUserId || authUser?.id || null;
   const remaining = (
-    await verifyAccountTokens(req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value, isDemoAuthEnabled())
+    await verifyAccountTokens(req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value)
   )
     .filter((entry) => !removeId || entry.payload.sub !== removeId)
     .map((entry) => entry.token);

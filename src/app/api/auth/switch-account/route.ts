@@ -4,7 +4,6 @@ import { withApiReliability, createErrorResponse } from "@/lib/http/api-handler"
 import { checkSessionSigningReady } from "@/lib/auth/db-auth-utils";
 import { verifyAndRefreshSavedAccount } from "@/lib/auth/server-auth";
 import { attachAccountSessionCookies } from "@/lib/auth/session";
-import { isDemoAuthEnabled } from "@/lib/mock/utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 
@@ -87,8 +86,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     res,
     req,
     refreshed.token,
-    refreshed.user.id,
-    isDemoAuthEnabled()
+    refreshed.user.id
   );
 
   return res;

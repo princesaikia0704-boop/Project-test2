@@ -9,7 +9,6 @@ import {
   Store,
   User as UserIcon,
   LogIn,
-  Sparkles,
   UserPlus,
   Check,
   X,
@@ -27,7 +26,7 @@ interface SessionUser {
   email: string;
   role: "EMPLOYEE" | "MANAGER" | "ADMIN";
   departmentId: string;
-  authProvider: "clerk" | "session" | "demo";
+  authProvider: "clerk" | "session";
 }
 
 interface SavedAccount {
@@ -36,16 +35,9 @@ interface SavedAccount {
   email: string;
   role: "EMPLOYEE" | "MANAGER" | "ADMIN";
   departmentId: string;
-  authProvider: "session" | "demo";
+  authProvider: "session";
   isActive: boolean;
 }
-
-const DEMO_PERSONAS = [
-  { id: "user-alice-emp", name: "Alice Vance", role: "EMPLOYEE", department: "Engineering", targetPath: "/" },
-  { id: "user-bob-emp", name: "Bob Miller", role: "EMPLOYEE", department: "Marketing", targetPath: "/" },
-  { id: "user-carol-mgr", name: "Carol Chen", role: "MANAGER", department: "Engineering", targetPath: "/admin" },
-  { id: "user-dave-adm", name: "Dave Vance", role: "ADMIN", department: "Operations", targetPath: "/admin" },
-];
 
 function getInitials(name: string): string {
   return (
@@ -61,7 +53,6 @@ function getInitials(name: string): string {
 export function PersonaSwitcher({ variant = "light", collapsed = false }: PersonaSwitcherProps) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
-  const [demoModeEnabled, setDemoModeEnabled] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -75,7 +66,6 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
         if (!active || !data) return;
         setUser(data.authenticated ? data.user : null);
         setSavedAccounts(Array.isArray(data.accounts) ? data.accounts : []);
-        setDemoModeEnabled(Boolean(data.demoModeEnabled));
       })
       .catch(() => {
         if (active) {
@@ -149,23 +139,6 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
       });
       if (res.ok) {
         setSavedAccounts((prev) => prev.filter((a) => a.id !== accountId));
-      }
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  const handleSwitchDemoPersona = async (persona: (typeof DEMO_PERSONAS)[number]) => {
-    setIsBusy(true);
-    try {
-      const res = await fetch("/api/auth/demo-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ personaId: persona.id }),
-      });
-      if (res.ok) {
-        setIsOpen(false);
-        window.location.assign(persona.targetPath);
       }
     } finally {
       setIsBusy(false);
@@ -364,38 +337,6 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
               <span>Add another account</span>
             </Link>
           </div>
-
-          {demoModeEnabled && (
-            <div className={`pt-1.5 border-t space-y-1 ${isDark ? "border-slate-800" : "border-ui-divider"}`}>
-              <div className="px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                <Sparkles className="w-3 h-3" />
-                <span>Demo Personas</span>
-              </div>
-              {DEMO_PERSONAS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => handleSwitchDemoPersona(p)}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-left transition ${
-                    user.id === p.id
-                      ? isDark
-                        ? "bg-indigo-600/20 text-indigo-300 font-semibold"
-                        : "bg-ui-accent-soft text-ui-accent-soft-ink font-semibold"
-                      : isDark
-                        ? "hover:bg-slate-800"
-                        : "hover:bg-ui-subtle"
-                  }`}
-                >
-                  <span className="truncate flex items-center gap-1.5">
-                    {user.id === p.id && <Check className="w-3 h-3" />}
-                    {p.name}
-                  </span>
-                  <span className="text-[10px] font-bold opacity-75">{p.role}</span>
-                </button>
-              ))}
-            </div>
-          )}
 
           <div className={`pt-1 border-t space-y-0.5 ${isDark ? "border-slate-800" : "border-ui-divider"}`}>
             <button

@@ -6,7 +6,7 @@ import { registerSchema } from "@/lib/validators/auth.schema";
 import { hashPassword } from "@/lib/auth/password";
 import { attachAccountSessionCookies, signSessionToken } from "@/lib/auth/session";
 import { db, schema, mockDataStore } from "@/lib/db";
-import { isDatabaseMocked, isDemoAuthEnabled } from "@/lib/mock/utils";
+import { isDatabaseMocked } from "@/lib/mock/utils";
 import { normalizeDepartmentUuid } from "@/lib/utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
@@ -102,7 +102,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
       },
       { status: 201 }
     );
-    await attachAccountSessionCookies(res, req, token, created.id, isDemoAuthEnabled());
+    await attachAccountSessionCookies(res, req, token, created.id);
     return res;
   }
 
@@ -203,6 +203,6 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     },
     { status: 201 }
   );
-  await attachAccountSessionCookies(res, req, token, created.id, isDemoAuthEnabled());
+  await attachAccountSessionCookies(res, req, token, created.id);
   return res;
 });

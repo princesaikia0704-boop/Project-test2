@@ -193,8 +193,7 @@ export function parseAccountTokenCookie(rawValue: string | undefined | null): st
 }
 
 export async function verifyAccountTokens(
-  rawCookieValue: string | undefined | null,
-  allowDemo: boolean
+  rawCookieValue: string | undefined | null
 ): Promise<{ token: string; payload: SessionPayload }[]> {
   const rawTokens = parseAccountTokenCookie(rawCookieValue);
   const verified: { token: string; payload: SessionPayload }[] = [];
@@ -202,8 +201,7 @@ export async function verifyAccountTokens(
 
   for (const token of rawTokens) {
     const payload = await verifySessionToken(token);
-    if (!payload) continue;
-    if (payload.demo && !allowDemo) continue;
+    if (!payload || payload.demo) continue;
     if (seenSubs.has(payload.sub)) continue;
     seenSubs.add(payload.sub);
     verified.push({ token, payload });
@@ -229,14 +227,12 @@ export async function attachAccountSessionCookies(
   res: NextResponse,
   req: NextRequest,
   newToken: string,
-  newSub: string,
-  allowDemo: boolean
+  newSub: string
 ): Promise<void> {
   attachSessionCookie(res, newToken);
 
   const existing = await verifyAccountTokens(
-    req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value,
-    allowDemo
+    req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value
   );
 
   const currentToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -255,7 +251,7 @@ export async function attachAccountSessionCookies(
     const currentPayload = await verifySessionToken(currentToken);
     if (
       currentPayload &&
-      (!currentPayload.demo || allowDemo) &&
+      !currentPayload.demo &&
       !seen.has(currentPayload.sub)
     ) {
       seen.add(currentPayload.sub);

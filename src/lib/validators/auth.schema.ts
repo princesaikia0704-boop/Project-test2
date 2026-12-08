@@ -42,12 +42,3 @@ export const resetPasswordSchema = z.object({
     .regex(/^[0-9a-f]{64}$/i, "Invalid or malformed password reset token"),
   newPassword: strongPasswordSchema,
 });
-
-export const demoSessionSchema = z.object({
-  personaId: z.enum([
-    "user-alice-emp",
-    "user-bob-emp",
-    "user-carol-mgr",
-    "user-dave-adm",
-  ]),
-});

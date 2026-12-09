@@ -35,10 +35,16 @@ export interface ApiErrorEnvelope {
   statusCode: number;
 }
 
-export type ApiRouteHandler<TContext = unknown> = (
-  req: NextRequest,
-  context?: TContext
+export type StaticApiRouteHandler = (
+  req: NextRequest
 ) => Promise<NextResponse> | NextResponse;
+
+export type DynamicApiRouteHandler<TContext> = (
+  req: NextRequest,
+  context: TContext
+) => Promise<NextResponse> | NextResponse;
+
+export type ApiRouteHandler<TContext = unknown> = DynamicApiRouteHandler<TContext>;
 
 const verifiedAuthMap = new WeakMap<NextRequest, AuthenticatedUser>();
 
@@ -116,8 +122,16 @@ async function bestEffortReleaseIdempotency(userId: string, key: string): Promis
   }
 }
 
+export function withApiReliability(
+  handler: StaticApiRouteHandler,
+  options?: ApiHandlerOptions
+): (req: NextRequest) => Promise<NextResponse>;
+export function withApiReliability<TContext>(
+  handler: DynamicApiRouteHandler<TContext>,
+  options?: ApiHandlerOptions
+): (req: NextRequest, context: TContext) => Promise<NextResponse>;
 export function withApiReliability<TContext = unknown>(
-  handler: ApiRouteHandler<TContext>,
+  handler: (req: NextRequest, context: TContext) => Promise<NextResponse> | NextResponse,
   options: ApiHandlerOptions = {}
 ): (req: NextRequest, context?: TContext) => Promise<NextResponse> {
   const {
@@ -265,7 +279,7 @@ export function withApiReliability<TContext = unknown>(
 
     try {
       executionPromise = (async () => {
-        return await handler(req, context);
+        return await handler(req, context as TContext);
       })();
 
       const response = await Promise.race([executionPromise, timeoutPromise]);

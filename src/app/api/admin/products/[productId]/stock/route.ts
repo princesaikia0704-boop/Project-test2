@@ -18,7 +18,7 @@ function getPgErrorCode(err: unknown): string | undefined {
 export const POST = withApiReliability(
   async (
     req: NextRequest,
-    context?: { params: Promise<{ productId: string }> }
+    context: { params: Promise<{ productId: string }> }
   ) => {
     const authUser = await getRequestAuth(req);
     if (!authUser) {

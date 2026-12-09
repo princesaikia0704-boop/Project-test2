@@ -12,7 +12,7 @@ import { extractPgErrorCode } from "@/lib/auth/db-auth-utils";
 export const POST = withApiReliability(
   async (
     req: NextRequest,
-    context?: { params: Promise<{ orderId: string }> | { orderId: string } }
+    context: { params: Promise<{ orderId: string }> }
   ) => {
     const authUser = await getRequestAuth(req);
     if (!authUser || (authUser.role !== "MANAGER" && authUser.role !== "ADMIN")) {

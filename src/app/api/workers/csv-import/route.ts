@@ -105,7 +105,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     let validatedUrl: URL;
     try {
       validatedUrl = await validateExternalStorageUrl(parsedPayload.data.fileUrl);
-    } catch (ssrfErr: any) {
+    } catch (ssrfErr: unknown) {
       logSecurityEvent({
         event: "SSRF_BLOCKED",
         severity: "CRITICAL",
@@ -113,7 +113,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         ip: clientIp,
         path: "/api/workers/csv-import",
         method: "POST",
-        reason: ssrfErr?.message || "Blocked external fetch URL",
+        reason: ssrfErr instanceof Error ? ssrfErr.message : "Blocked external fetch URL",
       });
       return NextResponse.json(
         { error: "InvalidStorageUrl", message: "Provided fileUrl is not permitted" },
@@ -238,14 +238,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     return NextResponse.json(result, { status: 200 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     logSecurityEvent({
       event: "UNHANDLED_SERVER_ERROR",
       severity: "HIGH",
       ip: clientIp,
       path: "/api/workers/csv-import",
       method: "POST",
-      reason: error?.message ?? "CSV import worker error",
+      reason: error instanceof Error ? error.message : "CSV import worker error",
     });
     return NextResponse.json(
       {
@@ -291,12 +291,14 @@ async function processBatch(
           mockDataStore.createProduct({
             name: validated.data!.name,
             description: validated.data!.description,
+            sku: `CSV-${Date.now()}-${rowIndex}`,
             priceCents: validated.data!.priceCents,
             stockQuantity: validated.data!.stockQuantity,
+            lowStockThreshold: 5,
             categoryId: validated.data!.categoryId,
             imageUrl: validated.data!.imageUrl,
             isActive: true,
-          } as any);
+          });
         }
       } catch {
         errors.push(`Row ${rowIndex}: Failed to save row`);
@@ -306,7 +308,7 @@ async function processBatch(
   }
 
   try {
-    await txDb.transaction(async (tx: any) => {
+    await txDb.transaction(async (tx) => {
       for (let j = 0; j < batch.length; j++) {
         const rowIndex = startIndex + j + 2;
         const row = batch[j];
@@ -426,7 +428,7 @@ function validateRow(
 function findMockProductByName(name: string): { id: string } | null {
   try {
     const { products } = mockDataStore.getProducts({ search: name, limit: 100 });
-    const match = products.find((p: any) => p.name.toLowerCase() === name.toLowerCase());
+    const match = products.find((p) => p.name.toLowerCase() === name.toLowerCase());
     return match ? { id: match.id } : null;
   } catch {
     return null;

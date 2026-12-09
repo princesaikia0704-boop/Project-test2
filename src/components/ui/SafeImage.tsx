@@ -28,7 +28,7 @@ function shouldBypassOptimizer(src: string): boolean {
   }
 }
 
-export function SafeImage({ src, unoptimized, ...props }: ImageProps) {
+export function SafeImage({ src, alt, unoptimized, ...props }: ImageProps) {
   const bypass =
     unoptimized !== undefined
       ? unoptimized
@@ -36,5 +36,5 @@ export function SafeImage({ src, unoptimized, ...props }: ImageProps) {
         ? shouldBypassOptimizer(src)
         : false;
 
-  return <Image src={src} unoptimized={bypass} {...props} />;
+  return <Image src={src} alt={alt} unoptimized={bypass} {...props} />;
 }

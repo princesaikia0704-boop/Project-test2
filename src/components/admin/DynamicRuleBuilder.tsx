@@ -68,7 +68,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     setCompanyName(currentConfig.company_name);
     setLogoUrl(currentConfig.logo_url);
     clearError();
-  }, [currentConfig]);
+  }, [currentConfig, clearError]);
 
   // Handle local image file upload (validation + error reporting handled in useImageUpload)
   const handleLocalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

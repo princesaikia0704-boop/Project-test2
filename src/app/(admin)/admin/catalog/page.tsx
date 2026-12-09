@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import { useImageUpload } from "@/hooks/useImageUpload";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { Product, Category } from "@/lib/db/schema";
 import {
   Search,
@@ -675,17 +676,22 @@ export default function CatalogPage() {
                       >
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
-                            {sanitizeSafeUrl(product.imageUrl, { allowDataImage: true }) ? (
-                              <img
-                                src={sanitizeSafeUrl(product.imageUrl, { allowDataImage: true }) || ""}
-                                alt={product.name}
-                                className="w-10 h-10 rounded-lg object-cover bg-ui-image border border-ui-divider"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-lg bg-ui-image border border-ui-divider flex items-center justify-center text-ui-muted">
-                                <PackageIcon className="w-4 h-4" />
-                              </div>
-                            )}
+                            {(() => {
+                              const thumbUrl = sanitizeSafeUrl(product.imageUrl, { allowDataImage: true });
+                              return thumbUrl ? (
+                                <SafeImage
+                                  src={thumbUrl}
+                                  alt={product.name}
+                                  width={40}
+                                  height={40}
+                                  className="w-10 h-10 rounded-lg object-cover bg-ui-image border border-ui-divider"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg bg-ui-image border border-ui-divider flex items-center justify-center text-ui-muted">
+                                  <PackageIcon className="w-4 h-4" />
+                                </div>
+                              );
+                            })()}
                             <div className="min-w-0">
                               <span className="font-semibold text-ui-ink block truncate max-w-[200px]">
                                 {product.name}
@@ -1075,13 +1081,17 @@ export default function CatalogPage() {
                 </label>
 
                 {/* Preview strip — shown when a valid image URL exists */}
-                {sanitizeSafeUrl(productForm.imageUrl, { allowDataImage: true }) && (
-                  <div className="flex items-center gap-3 mb-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                    <img
-                      src={sanitizeSafeUrl(productForm.imageUrl, { allowDataImage: true }) || ""}
-                      alt="Preview"
-                      className="w-14 h-14 rounded-lg object-cover bg-slate-200 dark:bg-slate-700 shrink-0"
-                    />
+                {(() => {
+                  const previewUrl = sanitizeSafeUrl(productForm.imageUrl, { allowDataImage: true });
+                  return previewUrl ? (
+                    <div className="flex items-center gap-3 mb-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                      <SafeImage
+                        src={previewUrl}
+                        alt="Preview"
+                        width={56}
+                        height={56}
+                        className="w-14 h-14 rounded-lg object-cover bg-slate-200 dark:bg-slate-700 shrink-0"
+                      />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">{productForm.imageUrl}</p>
                       <p className="text-[10px] text-slate-400 mt-0.5">Current image</p>
@@ -1094,8 +1104,9 @@ export default function CatalogPage() {
                     >
                       <X className="w-4 h-4" />
                     </button>
-                  </div>
-                )}
+                    </div>
+                  ) : null;
+                })()}
 
                 {/* Drop zone */}
                 <div

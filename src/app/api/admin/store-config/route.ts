@@ -56,7 +56,7 @@ async function handleUpdateConfig(req: NextRequest) {
     return createErrorResponse("Unauthorized", "Authentication required", 401);
   }
 
-  let body: any;
+  let body: Record<string, unknown>;
   try {
     body = await req.json();
   } catch {
@@ -67,7 +67,7 @@ async function handleUpdateConfig(req: NextRequest) {
     );
   }
 
-  if (!body || typeof body !== "object") {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return createErrorResponse(
       "ValidationError",
       "Configuration payload is required",
@@ -144,7 +144,7 @@ async function handleUpdateConfig(req: NextRequest) {
       },
       { status: 200 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof DomainError) {
       return createErrorResponse(err.name, err.message, err.statusCode);
     }

@@ -9,7 +9,7 @@ import { isServiceMocked } from "@/lib/mock/utils";
 
 export interface QStashPublishOptions {
   url: string;
-  body?: any;
+  body?: unknown;
   headers?: Record<string, string>;
   delay?: number;
 }
@@ -20,7 +20,7 @@ export interface IQStashClient {
 }
 
 export class MockQStashClient implements IQStashClient {
-  async publishJSON(opts: QStashPublishOptions): Promise<{ messageId: string }> {
+  async publishJSON(_opts: QStashPublishOptions): Promise<{ messageId: string }> {
     return { messageId: `msg_mock_${Date.now()}_${Math.random().toString(36).substring(7)}` };
   }
 
@@ -70,7 +70,7 @@ export async function verifySignatureAppRouter(
   const signature =
     req.headers.get("upstash-signature") ||
     req.headers.get("x-upstash-signature") ||
-    (req as any).rawSignature;
+    ("rawSignature" in req ? (req as { rawSignature?: string }).rawSignature : undefined);
 
   // Rejection of missing or empty signature (T1-F06-02, T2-F06-01)
   if (!signature || signature.trim() === "") {

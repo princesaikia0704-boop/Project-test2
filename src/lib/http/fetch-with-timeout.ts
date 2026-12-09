@@ -47,8 +47,9 @@ export async function fetchWithTimeout(
       signal: controller.signal,
     });
     return response;
-  } catch (error: any) {
-    if (timedOut || error?.name === "TimeoutError" || error?.name === "AbortError") {
+  } catch (error: unknown) {
+    const errName = error instanceof Error ? error.name : "";
+    if (timedOut || errName === "TimeoutError" || errName === "AbortError") {
       if (timedOut) {
         throw new TimeoutError(`Request execution exceeded ${timeoutMs}ms SLA limit`);
       }

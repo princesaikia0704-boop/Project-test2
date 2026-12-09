@@ -835,16 +835,67 @@ declare global {
 export const mockDataStore = globalThis._mockDataStore ?? new MockDataStore();
 globalThis._mockDataStore = mockDataStore;
 
+export type MockDrizzleQueryOptions = NonNullable<
+  Parameters<MockDataStore["getProducts"]>[0]
+> &
+  NonNullable<Parameters<MockDataStore["getOrders"]>[0]> &
+  NonNullable<Parameters<MockDataStore["getAuditLogs"]>[0]>;
+
+interface MockTableRef {
+  _?: { name?: string };
+  tableName?: string;
+}
+
+interface MockSelectBuilder {
+  _table?: string;
+  from: (table: MockTableRef) => MockSelectBuilder;
+  where: () => MockSelectBuilder;
+  orderBy: () => MockSelectBuilder;
+  limit: () => MockSelectBuilder;
+  offset: () => MockSelectBuilder;
+  then: <TResult = unknown>(resolve: (rows: unknown[]) => TResult) => TResult;
+}
+
+export interface MockDrizzleClient {
+  query: Record<
+    string,
+    {
+      findMany: (options?: MockDrizzleQueryOptions) => Promise<unknown[]>;
+      findFirst: (_options?: MockDrizzleQueryOptions) => Promise<unknown>;
+    }
+  >;
+  select: () => MockSelectBuilder;
+  insert: (_table: unknown) => {
+    values: (vals: Record<string, unknown> | Record<string, unknown>[]) => {
+      returning: () => Promise<Record<string, unknown>[]>;
+      then: <TResult = unknown>(resolve: (rows: Record<string, unknown>[]) => TResult) => TResult;
+    };
+  };
+  update: (_table: unknown) => {
+    set: (vals: Record<string, unknown>) => {
+      where: () => {
+        returning: () => Promise<Record<string, unknown>[]>;
+        then: <TResult = unknown>(resolve: (rows: Record<string, unknown>[]) => TResult) => TResult;
+      };
+    };
+  };
+  delete: (_table: unknown) => {
+    where: () => Promise<never[]>;
+  };
+  execute: () => Promise<never[]>;
+  transaction: <TResult>(cb: (tx: MockDrizzleClient) => Promise<TResult>) => Promise<TResult>;
+}
+
 /**
  * Creates a Drizzle-compatible database proxy routing to MockDataStore
  */
-export function getMockDrizzleClient(): any {
+export function getMockDrizzleClient(): MockDrizzleClient {
   const queryProxy = new Proxy(
-    {},
+    {} as MockDrizzleClient["query"],
     {
       get(_target, prop: string) {
         return {
-          findMany: async (options?: any) => {
+          findMany: async (options?: MockDrizzleQueryOptions) => {
             if (prop === "products") {
               const res = mockDataStore.getProducts(options);
               return res.products;
@@ -858,7 +909,7 @@ export function getMockDrizzleClient(): any {
             if (prop === "auditLogs") return mockDataStore.getAuditLogs(options);
             return [];
           },
-          findFirst: async (options?: any) => {
+          findFirst: async (_options?: MockDrizzleQueryOptions) => {
             if (prop === "storeSettings") return mockDataStore.getStoreSettings();
             if (prop === "products") {
               const res = Array.from(mockDataStore.products.values());
@@ -890,8 +941,8 @@ export function getMockDrizzleClient(): any {
   return {
     query: queryProxy,
     select: () => {
-      const builder: any = {
-        from: (table: any) => {
+      const builder: MockSelectBuilder = {
+        from: (table: MockTableRef) => {
           const tableName = table?._?.name ?? table?.tableName ?? "products";
           builder._table = tableName;
           return builder;
@@ -900,7 +951,7 @@ export function getMockDrizzleClient(): any {
         orderBy: () => builder,
         limit: () => builder,
         offset: () => builder,
-        then: (resolve: any) => {
+        then: <TResult = unknown>(resolve: (rows: unknown[]) => TResult): TResult => {
           const table = builder._table;
           if (table === "products") return resolve(Array.from(mockDataStore.products.values()));
           if (table === "categories") return resolve(mockDataStore.getCategories());
@@ -918,34 +969,32 @@ export function getMockDrizzleClient(): any {
       };
       return builder;
     },
-    insert: (table: any) => {
-      const tableName = table?._?.name ?? table?.tableName ?? "";
+    insert: (_table: unknown) => {
       return {
-        values: (vals: any) => ({
-          returning: () => {
-            const records = Array.isArray(vals) ? vals : [vals];
-            return Promise.resolve(records);
-          },
-          then: (resolve: any) => {
-            const records = Array.isArray(vals) ? vals : [vals];
-            return resolve(records);
-          },
-        }),
+        values: (vals: Record<string, unknown> | Record<string, unknown>[]) => {
+          const records = Array.isArray(vals) ? vals : [vals];
+          return {
+            returning: () => Promise.resolve(records),
+            then: <TResult = unknown>(resolve: (rows: Record<string, unknown>[]) => TResult) =>
+              resolve(records),
+          };
+        },
       };
     },
-    update: (table: any) => ({
-      set: (vals: any) => ({
+    update: (_table: unknown) => ({
+      set: (vals: Record<string, unknown>) => ({
         where: () => ({
           returning: () => Promise.resolve([vals]),
-          then: (resolve: any) => resolve([vals]),
+          then: <TResult = unknown>(resolve: (rows: Record<string, unknown>[]) => TResult) =>
+            resolve([vals]),
         }),
       }),
     }),
-    delete: (table: any) => ({
+    delete: (_table: unknown) => ({
       where: () => Promise.resolve([]),
     }),
     execute: async () => [],
-    transaction: async (cb: (tx: any) => Promise<any>) => {
+    transaction: async <TResult>(cb: (tx: MockDrizzleClient) => Promise<TResult>): Promise<TResult> => {
       return await mockDataStore.transaction(async () => {
         return await cb(getMockDrizzleClient());
       });

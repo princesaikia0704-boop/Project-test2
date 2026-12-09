@@ -94,11 +94,14 @@ export function useCsvUpload({ onSuccess, onError }: UseCsvUploadOptions = {}): 
       setStatus("success");
       onSuccess?.();
       return true;
-    } catch (err: any) {
-      const msg = err.message ?? "An unexpected error occurred during upload.";
-      setErrorMessage(msg);
+    } catch (err: unknown) {
+      const errorObj =
+        err instanceof Error
+          ? err
+          : new Error("An unexpected error occurred during upload.");
+      setErrorMessage(errorObj.message);
       setStatus("error");
-      onError?.(err);
+      onError?.(errorObj);
       return false;
     }
   };

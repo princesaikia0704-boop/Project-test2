@@ -6,7 +6,7 @@
 import { Redis } from "@upstash/redis";
 import { isServiceMocked } from "@/lib/mock/utils";
 
-export interface IdempotencyEntry<T = any> {
+export interface IdempotencyEntry<T = unknown> {
   status: number;
   data: T;
   state: "IN_PROGRESS" | "COMPLETED";
@@ -14,10 +14,10 @@ export interface IdempotencyEntry<T = any> {
 }
 
 export interface IRedisClient {
-  get<T = any>(key: string): Promise<T | null>;
+  get<T = unknown>(key: string): Promise<T | null>;
   set(
     key: string,
-    value: any,
+    value: unknown,
     opts?: { nx?: boolean; ex?: number; px?: number }
   ): Promise<"OK" | null>;
   del(...keys: string[]): Promise<number>;
@@ -28,9 +28,9 @@ export interface IRedisClient {
 }
 
 export class MockRedisClient implements IRedisClient {
-  private store = new Map<string, { value: any; expiresAt?: number }>();
+  private store = new Map<string, { value: unknown; expiresAt?: number }>();
 
-  async get<T = any>(key: string): Promise<T | null> {
+  async get<T = unknown>(key: string): Promise<T | null> {
     const entry = this.store.get(key);
     if (!entry) return null;
     if (entry.expiresAt && Date.now() > entry.expiresAt) {
@@ -49,7 +49,7 @@ export class MockRedisClient implements IRedisClient {
 
   async set(
     key: string,
-    value: any,
+    value: unknown,
     opts?: { nx?: boolean; ex?: number; px?: number }
   ): Promise<"OK" | null> {
     const existing = this.store.get(key);
@@ -162,7 +162,7 @@ export async function saveIdempotencyResponse(
   userId: string,
   key: string,
   status: number,
-  data: any,
+  data: unknown,
   ttlSeconds = 86400
 ): Promise<void> {
   const cacheKey = getIdempotencyKey(userId, key);

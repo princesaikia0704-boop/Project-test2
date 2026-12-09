@@ -13,7 +13,7 @@ import { drizzle as drizzleServerless, NeonDatabase } from "drizzle-orm/neon-ser
 import ws from "ws";
 import * as schema from "./schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
-import { getMockDrizzleClient, mockDataStore } from "@/lib/mock/mock-store";
+import { getMockDrizzleClient, mockDataStore, MockDrizzleClient } from "@/lib/mock/mock-store";
 
 // Ensure WebSocket constructor is available in Node.js server environments
 neonConfig.webSocketConstructor = typeof WebSocket !== "undefined" ? WebSocket : ws;
@@ -23,9 +23,9 @@ declare global {
   // eslint-disable-next-line no-var
   var _neonPool: Pool | undefined;
   // eslint-disable-next-line no-var
-  var _drizzleHttpDb: NeonHttpDatabase<typeof schema> | any | undefined;
+  var _drizzleHttpDb: NeonHttpDatabase<typeof schema> | MockDrizzleClient | undefined;
   // eslint-disable-next-line no-var
-  var _drizzleTxDb: NeonDatabase<typeof schema> | any | undefined;
+  var _drizzleTxDb: NeonDatabase<typeof schema> | MockDrizzleClient | undefined;
 }
 
 function enforceTlsDatabaseUrl(rawUrl: string): { url: string; isLocalhost: boolean } {

@@ -91,8 +91,12 @@ export default function AdminDashboardPage() {
               `Could not load live metrics (${res.status} ${res.statusText}). Displaying baseline data.`
           );
         }
-      } catch (err: any) {
-        setError(err.message || "Network error loading dashboard metrics.");
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Network error loading dashboard metrics."
+        );
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
@@ -237,17 +241,12 @@ export default function AdminDashboardPage() {
               />
             ))
           : kpiCards.map((card) => {
-              const Wrapper = card.href ? Link : "div";
-              const wrapperProps = card.href ? { href: card.href } : {};
-              return (
-                <Wrapper
-                  key={card.label}
-                  {...(wrapperProps as any)}
-                  data-testid={`kpi-card-${card.label.toLowerCase().replace(/[\s()]/g, "-")}`}
-                  className={`rounded-xl border p-5 shadow-sm transition hover:shadow-md ${card.color} ${
-                    card.highlight ? "ring-2 ring-offset-1 dark:ring-offset-slate-950 ring-current/20" : ""
-                  }`}
-                >
+              const cardClassName = `rounded-xl border p-5 shadow-sm transition hover:shadow-md ${card.color} ${
+                card.highlight ? "ring-2 ring-offset-1 dark:ring-offset-slate-950 ring-current/20" : ""
+              }`;
+              const cardTestId = `kpi-card-${card.label.toLowerCase().replace(/[\s()]/g, "-")}`;
+              const cardInner = (
+                <>
                   <div className="flex items-start justify-between">
                     <div
                       className={`w-10 h-10 rounded-lg flex items-center justify-center ${card.iconBg}`}
@@ -276,7 +275,26 @@ export default function AdminDashboardPage() {
                       {card.label}
                     </p>
                   </div>
-                </Wrapper>
+                </>
+              );
+
+              return card.href ? (
+                <Link
+                  key={card.label}
+                  href={card.href}
+                  data-testid={cardTestId}
+                  className={cardClassName}
+                >
+                  {cardInner}
+                </Link>
+              ) : (
+                <div
+                  key={card.label}
+                  data-testid={cardTestId}
+                  className={cardClassName}
+                >
+                  {cardInner}
+                </div>
               );
             })}
       </div>

@@ -3,7 +3,7 @@
  * Supports dual-mode execution (Live Neon PostgreSQL with row-level locks vs in-memory MockDataStore).
  */
 
-import { asc, desc, eq, and, ilike, or, inArray, sql } from "drizzle-orm";
+import { asc, desc, eq, and, ilike, or, inArray, sql, SQL } from "drizzle-orm";
 import { db, schema, mockDataStore } from "@/lib/db";
 import { Product, NewProduct } from "@/lib/db/schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
@@ -58,7 +58,7 @@ export class ProductRepository implements IProductRepository {
       };
     }
 
-    const conditions: any[] = [];
+    const conditions: SQL[] = [];
     if (options?.isActive !== undefined) {
       conditions.push(eq(schema.products.isActive, options.isActive));
     }
@@ -67,13 +67,14 @@ export class ProductRepository implements IProductRepository {
     }
     if (options?.search) {
       const q = `%${escapeLikePattern(options.search)}%`;
-      conditions.push(
-        or(
-          ilike(schema.products.name, q),
-          ilike(schema.products.description, q),
-          ilike(schema.products.sku, q)
-        )
+      const searchCond = or(
+        ilike(schema.products.name, q),
+        ilike(schema.products.description, q),
+        ilike(schema.products.sku, q)
       );
+      if (searchCond) {
+        conditions.push(searchCond);
+      }
     }
     if (options?.lowStockOnly) {
       conditions.push(sql`${schema.products.stockQuantity} <= ${schema.products.lowStockThreshold}`);
@@ -81,7 +82,7 @@ export class ProductRepository implements IProductRepository {
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    let orderByClause: any = asc(schema.products.name);
+    let orderByClause: SQL = asc(schema.products.name);
     if (options?.sort === "price-asc") orderByClause = asc(schema.products.priceCents);
     else if (options?.sort === "price-desc") orderByClause = desc(schema.products.priceCents);
     else if (options?.sort === "newest") orderByClause = desc(schema.products.createdAt);

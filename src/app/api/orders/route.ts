@@ -65,7 +65,7 @@ export const POST = withApiReliability(
         },
         { status: 201 }
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof DomainError) {
         return createErrorResponse(err.name, err.message, err.statusCode);
       }

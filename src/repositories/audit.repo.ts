@@ -78,10 +78,10 @@ export class AuditRepository implements IAuditRepository {
 
     const conditions: SQL[] = [];
     if (filter?.entityType) {
-      conditions.push(eq(schema.auditLogs.entityType, filter.entityType as any));
+      conditions.push(eq(schema.auditLogs.entityType, filter.entityType as AuditLog["entityType"]));
     }
     if (filter?.action) {
-      conditions.push(eq(schema.auditLogs.action, filter.action as any));
+      conditions.push(eq(schema.auditLogs.action, filter.action as AuditLog["action"]));
     }
     if (filter?.entityId) {
       conditions.push(eq(schema.auditLogs.entityId, filter.entityId));

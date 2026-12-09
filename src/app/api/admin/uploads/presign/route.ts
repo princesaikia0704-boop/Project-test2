@@ -52,7 +52,7 @@ export const POST = withApiReliability(
         },
         { status: 200 }
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof DomainError) {
         logSecurityEvent({
           event: "UPLOAD_REJECTED",

@@ -1,4 +1,5 @@
 import {
+  AnyPgColumn,
   pgTable,
   uuid,
   varchar,
@@ -188,7 +189,7 @@ export const categories = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     name: varchar("name", { length: 255 }).notNull(),
     slug: varchar("slug", { length: 255 }).notNull(),
-    parentId: uuid("parent_id").references((): any => categories.id, {
+    parentId: uuid("parent_id").references((): AnyPgColumn => categories.id, {
       onDelete: "set null",
     }),
     isActive: boolean("is_active").default(true).notNull(),

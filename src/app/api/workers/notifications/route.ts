@@ -72,14 +72,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       },
       { status: 200 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     logSecurityEvent({
       event: "UNHANDLED_SERVER_ERROR",
       severity: "HIGH",
       ip: clientIp,
       path: "/api/workers/notifications",
       method: "POST",
-      reason: error?.message ?? "Notification worker failure",
+      reason: error instanceof Error ? error.message : "Notification worker failure",
     });
     return NextResponse.json(
       {

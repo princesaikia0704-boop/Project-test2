@@ -35,9 +35,9 @@ export interface ApiErrorEnvelope {
   statusCode: number;
 }
 
-export type ApiRouteHandler = (
+export type ApiRouteHandler<TContext = unknown> = (
   req: NextRequest,
-  context?: any
+  context?: TContext
 ) => Promise<NextResponse> | NextResponse;
 
 const verifiedAuthMap = new WeakMap<NextRequest, AuthenticatedUser>();
@@ -116,10 +116,10 @@ async function bestEffortReleaseIdempotency(userId: string, key: string): Promis
   }
 }
 
-export function withApiReliability(
-  handler: ApiRouteHandler,
+export function withApiReliability<TContext = unknown>(
+  handler: ApiRouteHandler<TContext>,
   options: ApiHandlerOptions = {}
-): (req: NextRequest, context?: any) => Promise<NextResponse> {
+): (req: NextRequest, context?: TContext) => Promise<NextResponse> {
   const {
     timeoutMs = 8000,
     requireIdempotency = false,
@@ -127,7 +127,7 @@ export function withApiReliability(
     skipCsrfCheck = false,
   } = options;
 
-  return async (req: NextRequest, context?: any): Promise<NextResponse> => {
+  return async (req: NextRequest, context?: TContext): Promise<NextResponse> => {
     const clientIp = extractTrustedClientIp(req);
     const pathname = req.nextUrl?.pathname || new URL(req.url).pathname;
 
@@ -296,11 +296,23 @@ export function withApiReliability(
 
       applySecurityHeaders(response.headers);
       return response;
-    } catch (thrown: any) {
+    } catch (thrown: unknown) {
       if (timeoutTimer) clearTimeout(timeoutTimer);
 
+      const errObj =
+        typeof thrown === "object" && thrown !== null
+          ? (thrown as {
+              message?: unknown;
+              statusCode?: unknown;
+              status?: unknown;
+              name?: unknown;
+            })
+          : null;
+      const thrownMsg = typeof errObj?.message === "string" ? errObj.message : undefined;
+      const thrownName = typeof errObj?.name === "string" ? errObj.name : undefined;
+
       const isTimeout =
-        hasTimedOut || thrown?.message === "REQUEST_TIMEOUT" || thrown?.name === "TimeoutError";
+        hasTimedOut || thrownMsg === "REQUEST_TIMEOUT" || thrownName === "TimeoutError";
 
       if (isTimeout) {
         // Keep IN_PROGRESS lock while late DB transaction may still commit.
@@ -355,18 +367,18 @@ export function withApiReliability(
       const rawErrorMsg =
         typeof thrown === "string"
           ? thrown
-          : thrown?.message || "Internal server error occurred";
+          : thrownMsg || "Internal server error occurred";
 
       const statusCode =
-        typeof thrown?.statusCode === "number"
-          ? thrown.statusCode
-          : typeof thrown?.status === "number"
-          ? thrown.status
+        typeof errObj?.statusCode === "number"
+          ? errObj.statusCode
+          : typeof errObj?.status === "number"
+          ? errObj.status
           : 500;
 
       const errorType =
-        thrown?.name && thrown.name !== "Error"
-          ? thrown.name
+        thrownName && thrownName !== "Error"
+          ? thrownName
           : "InternalServerError";
 
       if (statusCode >= 500) {

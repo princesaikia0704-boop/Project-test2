@@ -123,8 +123,8 @@ export default function AuditLogsPage() {
   };
 
   const renderJsonDiff = (
-    oldValRaw: any,
-    newValRaw: any
+    oldValRaw: unknown,
+    newValRaw: unknown
   ) => {
     let oldVal = oldValRaw;
     let newVal = newValRaw;
@@ -156,16 +156,19 @@ export default function AuditLogsPage() {
       );
     }
 
+    const oldObj = isOldObj ? (oldVal as Record<string, unknown>) : null;
+    const newObj = isNewObj ? (newVal as Record<string, unknown>) : null;
+
     const allKeys = new Set([
-      ...(isOldObj ? Object.keys(oldVal) : []),
-      ...(isNewObj ? Object.keys(newVal) : []),
+      ...(oldObj ? Object.keys(oldObj) : []),
+      ...(newObj ? Object.keys(newObj) : []),
     ]);
 
     return (
       <div className="space-y-1.5">
         {Array.from(allKeys).map((key) => {
-          const oldV = isOldObj ? oldVal[key] : undefined;
-          const newV = isNewObj ? newVal[key] : undefined;
+          const oldV = oldObj ? oldObj[key] : undefined;
+          const newV = newObj ? newObj[key] : undefined;
           const changed = JSON.stringify(oldV) !== JSON.stringify(newV);
 
           return (

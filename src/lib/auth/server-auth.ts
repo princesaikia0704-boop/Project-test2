@@ -108,14 +108,14 @@ export async function resolveServerSession(
       name: dbUser.name,
       authProvider: "session",
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     logSecurityEvent({
       event: "AUTH_SESSION_INVALID",
       severity: "WARN",
       userId: payload.sub,
       path: req.nextUrl?.pathname,
       method: req.method,
-      reason: err?.message || "Session user DB lookup failed",
+      reason: err instanceof Error ? err.message : "Session user DB lookup failed",
     });
     return null;
   }

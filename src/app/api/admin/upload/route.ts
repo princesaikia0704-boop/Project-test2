@@ -97,11 +97,15 @@ export const POST = withApiReliability(
         const targetPath = resolveContainedPath(uploadDir, canonicalFilename);
         await writeFile(targetPath, buffer);
         return NextResponse.json({ url: `/uploads/${canonicalFilename}` }, { status: 200 });
-      } catch (fsErr: any) {
+      } catch (fsErr: unknown) {
         if (isDatabaseMocked()) {
+          const fsCode =
+            typeof fsErr === "object" && fsErr !== null && "code" in fsErr
+              ? (fsErr as { code?: unknown }).code
+              : undefined;
           return createErrorResponse(
             "StorageUnavailable",
-            fsErr?.code === "EROFS"
+            fsCode === "EROFS"
               ? "Local upload directory is read-only in mock mode."
               : "Failed to save image locally.",
             500

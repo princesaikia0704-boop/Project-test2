@@ -73,12 +73,25 @@ export const updateProductSchema = z
     sku: baseProductFields.sku.optional(),
     priceCents: baseProductFields.priceCents.optional(),
     stockQuantity: baseProductFields.stockQuantity.optional(),
+    stockDelta: z
+      .number()
+      .int("Stock delta must be an integer")
+      .min(-PG_MAX_INT, "Stock delta exceeds minimum integer limit")
+      .max(PG_MAX_INT, "Stock delta exceeds maximum integer limit")
+      .optional(),
     lowStockThreshold: baseProductFields.lowStockThreshold.optional(),
     categoryId: baseProductFields.categoryId.optional(),
     imageUrl: baseProductFields.imageUrl.optional(),
     isActive: baseProductFields.isActive.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) => !(data.stockQuantity !== undefined && data.stockDelta !== undefined),
+    {
+      message: "Cannot provide both stockQuantity and stockDelta simultaneously",
+      path: ["stockDelta"],
+    }
+  );
 
 export const stockAdjustSchema = z
   .object({

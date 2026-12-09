@@ -272,6 +272,7 @@ export const orders = pgTable(
     }),
     rejectionReason: text("rejection_reason"),
     notes: text("notes"),
+    idempotencyKey: varchar("idempotency_key", { length: 256 }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -281,6 +282,10 @@ export const orders = pgTable(
   },
   (table) => [
     uniqueIndex("orders_order_number_idx").on(table.orderNumber),
+    uniqueIndex("orders_user_idempotency_key_idx").on(
+      table.userId,
+      table.idempotencyKey
+    ),
     // Composite index for employee order list queries
     index("orders_user_created_idx").on(table.userId, table.createdAt),
     // Composite index for manager approval queue FIFO queries

@@ -9,6 +9,8 @@ import { auditRepo } from "@/repositories/audit.repo";
 import { Product } from "@/lib/db/schema";
 import { DomainError } from "@/services/order.service";
 import { dispatchNotificationEvent } from "@/lib/notifications/dispatch";
+import { isDatabaseMocked } from "@/lib/mock/utils";
+import { isUuid } from "@/lib/utils";
 
 export interface StockAdjustmentInput {
   productId: string;
@@ -41,34 +43,52 @@ export async function adjustProductStock(
     throw new DomainError("MissingReason", "Adjustment reason is required", 400);
   }
 
+  if (!isDatabaseMocked() && !isUuid(input.productId)) {
+    throw new DomainError("InvalidProductId", "Valid product UUID is required", 400);
+  }
+
+  if (typeof input.delta === "number" && typeof input.newQuantity === "number") {
+    throw new DomainError(
+      "ValidationError",
+      "Cannot provide both newQuantity and delta simultaneously",
+      400
+    );
+  }
+
   // 2. Fetch Target Product
   const product = await productRepo.findById(input.productId);
   if (!product) {
     throw new DomainError("ProductNotFound", `Product ${input.productId} not found`, 404);
   }
 
-  const oldStock = product.stockQuantity;
+  let oldStock: number;
   let targetStock: number;
   let updatedProduct: Product;
 
   if (typeof input.delta === "number") {
-    if (oldStock + input.delta < 0) {
-      throw new DomainError("NegativeStockError", "Stock quantity cannot be less than 0", 400);
+    if (!Number.isInteger(input.delta)) {
+      throw new DomainError("ValidationError", "Delta must be an integer", 400);
     }
     try {
       updatedProduct = await productRepo.updateStock(input.productId, input.delta);
-    } catch (err: any) {
-      if (err.message && err.message.includes("INSUFFICIENT_STOCK")) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("INSUFFICIENT_STOCK")) {
         throw new DomainError("NegativeStockError", "Stock quantity cannot be less than 0", 400);
+      }
+      if (msg.toLowerCase().includes("not found")) {
+        throw new DomainError("ProductNotFound", `Product ${input.productId} not found`, 404);
       }
       throw err;
     }
     targetStock = updatedProduct.stockQuantity;
+    oldStock = updatedProduct.stockQuantity - input.delta;
   } else if (typeof input.newQuantity === "number") {
-    targetStock = input.newQuantity;
-    if (targetStock < 0) {
+    if (!Number.isInteger(input.newQuantity) || input.newQuantity < 0) {
       throw new DomainError("NegativeStockError", "Stock quantity cannot be less than 0", 400);
     }
+    oldStock = product.stockQuantity;
+    targetStock = input.newQuantity;
     updatedProduct = await productRepo.setAbsoluteStock(input.productId, targetStock);
   } else {
     throw new DomainError(
@@ -88,11 +108,12 @@ export async function adjustProductStock(
     newValue: JSON.stringify({ stockQuantity: targetStock, reason: input.reason.trim() }),
   });
 
-  const isLowStock = targetStock <= product.lowStockThreshold;
-  if (isLowStock && oldStock > product.lowStockThreshold) {
+  const lowStockThreshold = updatedProduct.lowStockThreshold;
+  const isLowStock = targetStock <= lowStockThreshold;
+  if (isLowStock && oldStock > lowStockThreshold) {
     await dispatchNotificationEvent({
       type: "LOW_STOCK_ALERT",
-      productName: product.name,
+      productName: updatedProduct.name,
       remainingStock: targetStock,
     });
   }

@@ -3,7 +3,7 @@
  * Enforces chronological append-only audit logging for system actions and mutations.
  */
 
-import { desc, eq, and, gte, lte, sql } from "drizzle-orm";
+import { desc, eq, and, gte, lte, sql, SQL } from "drizzle-orm";
 import { db, schema, mockDataStore } from "@/lib/db";
 import { AuditLog, NewAuditLog } from "@/lib/db/schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
@@ -20,10 +20,15 @@ export interface ListAuditLogsFilter {
   offset?: number;
 }
 
+export interface AuditLogWithAdmin extends AuditLog {
+  adminUserName?: string | null;
+  adminUserEmail?: string | null;
+}
+
 export interface IAuditRepository {
   record(entry: Omit<NewAuditLog, "id" | "createdAt">, tx?: any): Promise<AuditLog>;
-  listLogs(filter?: ListAuditLogsFilter): Promise<AuditLog[]>;
-  listLogsWithCount(filter?: ListAuditLogsFilter): Promise<{ logs: AuditLog[]; total: number }>;
+  listLogs(filter?: ListAuditLogsFilter): Promise<AuditLogWithAdmin[]>;
+  listLogsWithCount(filter?: ListAuditLogsFilter): Promise<{ logs: AuditLogWithAdmin[]; total: number }>;
 }
 
 export class AuditRepository implements IAuditRepository {
@@ -49,19 +54,29 @@ export class AuditRepository implements IAuditRepository {
     return created;
   }
 
-  async listLogs(filter?: ListAuditLogsFilter): Promise<AuditLog[]> {
+  async listLogs(filter?: ListAuditLogsFilter): Promise<AuditLogWithAdmin[]> {
     const res = await this.listLogsWithCount(filter);
     return res.logs;
   }
 
-  async listLogsWithCount(filter?: ListAuditLogsFilter): Promise<{ logs: AuditLog[]; total: number }> {
+  async listLogsWithCount(
+    filter?: ListAuditLogsFilter
+  ): Promise<{ logs: AuditLogWithAdmin[]; total: number }> {
     if (isDatabaseMocked()) {
-      const logs = mockDataStore.getAuditLogs(filter) as unknown as AuditLog[];
+      const rawLogs = mockDataStore.getAuditLogs(filter) as unknown as AuditLog[];
+      const logs: AuditLogWithAdmin[] = rawLogs.map((log) => {
+        const user = log.adminUserId ? mockDataStore.findUserById(log.adminUserId) : null;
+        return {
+          ...log,
+          adminUserName: user ? user.name || user.email || null : null,
+          adminUserEmail: user?.email || null,
+        };
+      });
       const total = mockDataStore.countAuditLogs(filter);
       return { logs, total };
     }
 
-    const conditions: any[] = [];
+    const conditions: SQL[] = [];
     if (filter?.entityType) {
       conditions.push(eq(schema.auditLogs.entityType, filter.entityType as any));
     }
@@ -90,25 +105,30 @@ export class AuditRepository implements IAuditRepository {
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const countQuery = db
+    const countRes = await db
       .select({ count: sql<number>`count(*)` })
-      .from(schema.auditLogs);
-    if (whereClause) countQuery.where(whereClause);
-    const countRes = await countQuery;
+      .from(schema.auditLogs)
+      .where(whereClause);
     const total = Number(countRes[0]?.count ?? 0);
 
-    const query = db
-      .select()
+    const rows = await db
+      .select({
+        auditLog: schema.auditLogs,
+        adminUserName: schema.users.name,
+        adminUserEmail: schema.users.email,
+      })
       .from(schema.auditLogs)
+      .leftJoin(schema.users, eq(schema.auditLogs.adminUserId, schema.users.id))
+      .where(whereClause)
       .orderBy(desc(schema.auditLogs.createdAt))
       .limit(filter?.limit ?? 50)
       .offset(filter?.offset ?? 0);
 
-    if (whereClause) {
-      query.where(whereClause);
-    }
-
-    const logs = await query;
+    const logs: AuditLogWithAdmin[] = rows.map((row) => ({
+      ...row.auditLog,
+      adminUserName: row.adminUserName || row.adminUserEmail || null,
+      adminUserEmail: row.adminUserEmail || null,
+    }));
     return { logs, total };
   }
 }

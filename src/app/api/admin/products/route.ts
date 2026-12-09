@@ -1,10 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { eq, sql } from "drizzle-orm";
 import { withApiReliability, createErrorResponse, getRequestAuth } from "@/lib/http/api-handler";
+import { txDb, schema } from "@/lib/db";
+import { NewProduct, Product } from "@/lib/db/schema";
 import { productRepo } from "@/repositories/product.repo";
 import { auditRepo } from "@/repositories/audit.repo";
 import { createProductSchema, updateProductSchema } from "@/lib/validators/product.schema";
 import { safeIdentifierSchema } from "@/lib/validators/order.schema";
+import { DomainError } from "@/services/order.service";
+import { isDatabaseMocked } from "@/lib/mock/utils";
+import { isUuid } from "@/lib/utils";
+
+function getPgErrorCode(err: unknown): string | undefined {
+  if (!err || typeof err !== "object") return undefined;
+  const e = err as { code?: unknown; cause?: { code?: unknown } };
+  if (typeof e.code === "string") return e.code;
+  if (e.cause && typeof e.cause.code === "string") return e.cause.code;
+  return undefined;
+}
+
+function mapProductPgError(err: unknown): NextResponse | null {
+  const code = getPgErrorCode(err);
+  if (code === "22P02") {
+    return createErrorResponse("ValidationError", "Invalid product or category identifier format", 400);
+  }
+  if (code === "23503") {
+    return createErrorResponse("InvalidReference", "Referenced category does not exist", 400);
+  }
+  if (code === "23505") {
+    return createErrorResponse("DuplicateError", "A product with this SKU already exists", 400);
+  }
+  return null;
+}
 
 const adminProductsQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
@@ -29,20 +57,30 @@ export const GET = withApiReliability(
       );
     }
 
-    const { products } = await productRepo.listActive({
-      search: parsed.data.q,
-      categoryId: parsed.data.categoryId,
-      lowStockOnly: parsed.data.lowStockOnly,
-    });
+    if (parsed.data.categoryId && !isDatabaseMocked() && !isUuid(parsed.data.categoryId)) {
+      return createErrorResponse("ValidationError", "Valid category UUID is required", 400);
+    }
 
-    return NextResponse.json(
-      {
-        success: true,
-        count: products.length,
-        products,
-      },
-      { status: 200 }
-    );
+    try {
+      const { products } = await productRepo.listActive({
+        search: parsed.data.q,
+        categoryId: parsed.data.categoryId,
+        lowStockOnly: parsed.data.lowStockOnly,
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          count: products.length,
+          products,
+        },
+        { status: 200 }
+      );
+    } catch (err: unknown) {
+      const pgErrRes = mapProductPgError(err);
+      if (pgErrRes) return pgErrRes;
+      throw err;
+    }
   },
   { allowedRoles: ["ADMIN", "MANAGER"] }
 );
@@ -61,7 +99,7 @@ export const POST = withApiReliability(
       return createErrorResponse(
         "ValidationError",
         "Request body must be valid JSON",
-        422
+        400
       );
     }
 
@@ -70,22 +108,33 @@ export const POST = withApiReliability(
       return createErrorResponse(
         "ValidationError",
         parsed.error.issues[0]?.message || "Invalid product payload",
-        422
+        400
       );
     }
 
     const data = parsed.data;
-    const createdProduct = await productRepo.create({
-      name: data.name,
-      description: data.description,
-      sku: data.sku ?? null,
-      priceCents: data.priceCents,
-      stockQuantity: data.stockQuantity,
-      lowStockThreshold: data.lowStockThreshold,
-      categoryId: data.categoryId,
-      imageUrl: data.imageUrl || null,
-      isActive: data.isActive,
-    });
+    if (!isDatabaseMocked() && !isUuid(data.categoryId)) {
+      return createErrorResponse("ValidationError", "Valid category UUID is required", 400);
+    }
+
+    let createdProduct: Product;
+    try {
+      createdProduct = await productRepo.create({
+        name: data.name,
+        description: data.description,
+        sku: data.sku ? data.sku.trim() || null : null,
+        priceCents: data.priceCents,
+        stockQuantity: data.stockQuantity,
+        lowStockThreshold: data.lowStockThreshold,
+        categoryId: data.categoryId,
+        imageUrl: data.imageUrl || null,
+        isActive: data.isActive,
+      });
+    } catch (err: unknown) {
+      const pgErrRes = mapProductPgError(err);
+      if (pgErrRes) return pgErrRes;
+      throw err;
+    }
 
     try {
       await auditRepo.record({
@@ -102,7 +151,7 @@ export const POST = withApiReliability(
           sku: createdProduct.sku,
         }),
       });
-    } catch (auditErr) {
+    } catch {
       console.error("Failed to write audit log for product creation");
     }
 
@@ -131,7 +180,7 @@ export const PATCH = withApiReliability(
       return createErrorResponse(
         "ValidationError",
         "Request body must be valid JSON",
-        422
+        400
       );
     }
 
@@ -140,29 +189,87 @@ export const PATCH = withApiReliability(
       return createErrorResponse(
         "ValidationError",
         parsed.error.issues[0]?.message || "Invalid product update payload",
-        422
+        400
       );
     }
 
-    const { id, ...fields } = parsed.data;
-    const updateData: Record<string, unknown> = {};
+    const { id, stockDelta, stockQuantity, ...fields } = parsed.data;
+    if (!isDatabaseMocked()) {
+      if (!isUuid(id)) {
+        return createErrorResponse("ValidationError", "Valid product UUID is required", 400);
+      }
+      if (fields.categoryId !== undefined && !isUuid(fields.categoryId)) {
+        return createErrorResponse("ValidationError", "Valid category UUID is required", 400);
+      }
+    }
+
+    const updateData: Partial<NewProduct> = {};
     if (fields.name !== undefined) updateData.name = fields.name;
     if (fields.description !== undefined) updateData.description = fields.description;
-    if (fields.sku !== undefined) updateData.sku = fields.sku;
+    if (fields.sku !== undefined) updateData.sku = fields.sku ? fields.sku.trim() || null : null;
     if (fields.priceCents !== undefined) updateData.priceCents = fields.priceCents;
     if (fields.categoryId !== undefined) updateData.categoryId = fields.categoryId;
-    if (fields.stockQuantity !== undefined) updateData.stockQuantity = fields.stockQuantity;
     if (fields.lowStockThreshold !== undefined) updateData.lowStockThreshold = fields.lowStockThreshold;
     if (fields.imageUrl !== undefined) updateData.imageUrl = fields.imageUrl || null;
     if (fields.isActive !== undefined) updateData.isActive = fields.isActive;
 
     try {
-      const existingProduct = await productRepo.findById(id);
-      if (!existingProduct) {
-        return createErrorResponse("ProductNotFound", "Product not found", 404);
-      }
+      let existingProduct: Product | null = null;
+      let updatedProduct: Product;
+      let auditOldStock: number;
 
-      const updatedProduct = await productRepo.update(id, updateData);
+      if (stockDelta !== undefined) {
+        const txResult = await txDb.transaction(async (tx) => {
+          const found = await productRepo.findById(id, tx);
+          if (!found) {
+            throw new DomainError("ProductNotFound", "Product not found", 404);
+          }
+          const stockUpdated = await productRepo.updateStock(id, stockDelta, tx);
+          const preDeltaStock = stockUpdated.stockQuantity - stockDelta;
+          const finalProduct =
+            Object.keys(updateData).length > 0
+              ? await productRepo.update(id, updateData, tx)
+              : stockUpdated;
+          return { found, finalProduct, preDeltaStock };
+        });
+        existingProduct = txResult.found;
+        updatedProduct = txResult.finalProduct;
+        auditOldStock = txResult.preDeltaStock;
+      } else if (stockQuantity !== undefined) {
+        const txResult = await txDb.transaction(async (tx) => {
+          let found: Product | null;
+          if (isDatabaseMocked()) {
+            found = await productRepo.findById(id, tx);
+          } else {
+            await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
+            const lockedRows = await tx
+              .select()
+              .from(schema.products)
+              .where(eq(schema.products.id, id))
+              .for("update");
+            found = lockedRows[0] ?? null;
+          }
+          if (!found) {
+            throw new DomainError("ProductNotFound", "Product not found", 404);
+          }
+          const finalProduct = await productRepo.update(
+            id,
+            { ...updateData, stockQuantity },
+            tx
+          );
+          return { found, finalProduct };
+        });
+        existingProduct = txResult.found;
+        updatedProduct = txResult.finalProduct;
+        auditOldStock = existingProduct.stockQuantity;
+      } else {
+        existingProduct = await productRepo.findById(id);
+        if (!existingProduct) {
+          return createErrorResponse("ProductNotFound", "Product not found", 404);
+        }
+        auditOldStock = existingProduct.stockQuantity;
+        updatedProduct = await productRepo.update(id, updateData);
+      }
 
       try {
         await auditRepo.record({
@@ -173,7 +280,7 @@ export const PATCH = withApiReliability(
           oldValue: JSON.stringify({
             name: existingProduct.name,
             priceCents: existingProduct.priceCents,
-            stockQuantity: existingProduct.stockQuantity,
+            stockQuantity: auditOldStock,
             isActive: existingProduct.isActive,
           }),
           newValue: JSON.stringify({
@@ -194,10 +301,23 @@ export const PATCH = withApiReliability(
         },
         { status: 200 }
       );
-    } catch (err: any) {
-      if (err.message && err.message.includes("not found")) {
+    } catch (err: unknown) {
+      if (err instanceof DomainError) {
+        return createErrorResponse(err.name, err.message, err.statusCode);
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes("INSUFFICIENT_STOCK")) {
+        return createErrorResponse(
+          "NegativeStockError",
+          "Stock quantity cannot be less than 0",
+          400
+        );
+      }
+      if (message.toLowerCase().includes("not found")) {
         return createErrorResponse("ProductNotFound", "Product not found", 404);
       }
+      const pgErrRes = mapProductPgError(err);
+      if (pgErrRes) return pgErrRes;
       throw err;
     }
   },
@@ -227,26 +347,47 @@ export const DELETE = withApiReliability(
       return createErrorResponse(
         "ValidationError",
         "Valid product ID is required for deletion",
-        422
+        400
       );
     }
     const id = idCheck.data;
 
-    const existingProduct = await productRepo.findById(id);
+    if (!isDatabaseMocked() && !isUuid(id)) {
+      return createErrorResponse(
+        "ValidationError",
+        "Valid product UUID is required for deletion",
+        400
+      );
+    }
+
+    let existingProduct: Product | null;
+    try {
+      existingProduct = await productRepo.findById(id);
+    } catch (err: unknown) {
+      const pgErrRes = mapProductPgError(err);
+      if (pgErrRes) return pgErrRes;
+      throw err;
+    }
+
     if (!existingProduct) {
       return createErrorResponse("ProductNotFound", "Product not found", 404);
     }
 
     try {
       await productRepo.delete(id);
-    } catch (err: any) {
+    } catch (err: unknown) {
       // Handle foreign-key references cleanly instead of leaking DB error details
-      if (err?.code === "23503" || /foreign key|constraint/i.test(err?.message || "")) {
+      const pgCode = getPgErrorCode(err);
+      const message = err instanceof Error ? err.message : String(err);
+      if (pgCode === "23503" || /foreign key|constraint/i.test(message)) {
         return createErrorResponse(
           "ProductInUse",
           "Cannot delete product referenced by existing orders; deactivate it instead.",
           409
         );
+      }
+      if (pgCode === "22P02") {
+        return createErrorResponse("ValidationError", "Valid product UUID is required", 400);
       }
       throw err;
     }

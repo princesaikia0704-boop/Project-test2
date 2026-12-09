@@ -37,10 +37,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const { items, updateQuantity, removeFromCart, clearCart, cartTotalCents } = useCart();
   const liveConfig = useStoreConfig();
   const { submitOrder, isSubmitting, errorMessage } = useCheckout({
-    onSuccess: () => {
+    onSuccess: (orderId) => {
       clearCart();
       onClose();
-      router.push("/orders?success=true");
+      router.push(
+        orderId
+          ? `/orders?placedOrder=${encodeURIComponent(orderId)}`
+          : "/orders?success=true"
+      );
     },
   });
 

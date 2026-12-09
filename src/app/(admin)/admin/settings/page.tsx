@@ -45,6 +45,7 @@ export default function SettingsPage() {
 
   // Role Detection
   const [userRole, setUserRole] = useState<string>("MANAGER");
+  const isAdmin = userRole === "ADMIN";
 
   // Store Config State
   const [config, setConfig] = useState<StoreConfig | null>(null);
@@ -67,7 +68,6 @@ export default function SettingsPage() {
   } | null>(null);
   const [approvalEmailPref, setApprovalEmailPref] = useState<"instant" | "daily" | "none">("instant");
   const [lowStockAlerts, setLowStockAlerts] = useState(true);
-  const [weeklyDigest, setWeeklyDigest] = useState(true);
 
   // Detect authenticated role for page header badge
   useEffect(() => {
@@ -162,6 +162,7 @@ export default function SettingsPage() {
     updates: Partial<StoreConfig>,
     successMessage: string
   ): Promise<boolean> => {
+    if (!isAdmin) return false;
     setIsSavingNotifications(true);
     setNotificationFeedback(null);
     try {
@@ -199,6 +200,7 @@ export default function SettingsPage() {
 
   const handleSaveNotificationEmail = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!isAdmin) return;
     const trimmed = notificationEmail.trim();
     if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       setNotificationFeedback({
@@ -214,6 +216,7 @@ export default function SettingsPage() {
   };
 
   const handleSendTestAlert = async () => {
+    if (!isAdmin) return;
     const trimmed = notificationEmail.trim();
     if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       setNotificationFeedback({
@@ -257,6 +260,7 @@ export default function SettingsPage() {
   };
 
   const handleApprovalEmailChange = async (val: "instant" | "daily" | "none") => {
+    if (!isAdmin) return;
     const previous = approvalEmailPref;
     setApprovalEmailPref(val);
     const ok = await saveNotificationUpdates(
@@ -267,6 +271,7 @@ export default function SettingsPage() {
   };
 
   const handleLowStockToggle = async () => {
+    if (!isAdmin) return;
     const previous = lowStockAlerts;
     const next = !lowStockAlerts;
     setLowStockAlerts(next);
@@ -275,17 +280,6 @@ export default function SettingsPage() {
       `Low-stock alerts ${next ? "enabled" : "disabled"}.`
     );
     if (!ok) setLowStockAlerts(previous);
-  };
-
-  const handleWeeklyDigestToggle = async () => {
-    const previous = weeklyDigest;
-    const next = !weeklyDigest;
-    setWeeklyDigest(next);
-    const ok = await saveNotificationUpdates(
-      { weekly_digest_enabled: next },
-      `Weekly department spend summary ${next ? "enabled" : "disabled"}.`
-    );
-    if (!ok) setWeeklyDigest(previous);
   };
 
   // Fetch Store Config
@@ -316,9 +310,6 @@ export default function SettingsPage() {
         if (typeof conf?.low_stock_alerts_enabled === "boolean") {
           setLowStockAlerts(conf.low_stock_alerts_enabled);
         }
-        if (typeof conf?.weekly_digest_enabled === "boolean") {
-          setWeeklyDigest(conf.weekly_digest_enabled);
-        }
       }
     } catch (err) {
       console.error("Failed to fetch store config", err);
@@ -332,6 +323,7 @@ export default function SettingsPage() {
   }, [fetchConfig]);
 
   const handleSaveConfig = async (updates: Partial<StoreConfig>) => {
+    if (!isAdmin) return;
     setIsSaving(true);
     setSaveStatus("idle");
 
@@ -654,13 +646,29 @@ export default function SettingsPage() {
       {/* TAB 2: STORE RULES & BRANDING                                            */}
       {/* ========================================================================= */}
       {activeTab === "rules" && (
-        <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6">
+        <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-5">
+          {!isAdmin && (
+            <div
+              data-testid="settings-readonly-banner"
+              className="flex items-start gap-2.5 p-3.5 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold">Read-Only Access:</span> Only Administrators can modify Store Rules &amp; Branding. You can still customize your personal Appearance &amp; Themes.
+              </div>
+            </div>
+          )}
+
           {isLoading ? (
             <div className="space-y-3">
               <div className="h-44 rounded-lg bg-ui-subtle animate-pulse" />
             </div>
           ) : config ? (
-            <DynamicRuleBuilder currentConfig={config} onSave={handleSaveConfig} />
+            <DynamicRuleBuilder
+              currentConfig={config}
+              onSave={handleSaveConfig}
+              readOnly={userRole !== "ADMIN"}
+            />
           ) : (
             <p className="text-xs text-ui-muted">No configuration found.</p>
           )}
@@ -680,6 +688,18 @@ export default function SettingsPage() {
       {activeTab === "notifications" && (
         <div className="space-y-6">
           <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-6">
+            {!isAdmin && (
+              <div
+                data-testid="settings-readonly-banner"
+                className="flex items-start gap-2.5 p-3.5 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">Read-Only Access:</span> Only Administrators can modify notification recipients and alert settings.
+                </div>
+              </div>
+            )}
+
             <div>
               <h2 className="text-base font-bold text-ui-ink flex items-center gap-2">
                 <Bell className="w-4 h-4 text-ui-accent" />
@@ -720,21 +740,23 @@ export default function SettingsPage() {
                   <input
                     type="email"
                     data-testid="notification-email-input"
+                    disabled={!isAdmin}
                     value={notificationEmail}
                     onChange={(e) => {
+                      if (!isAdmin) return;
                       setNotificationEmail(e.target.value);
                       setNotificationFeedback(null);
                     }}
                     placeholder="e.g. approver@company.com"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-ink placeholder:text-ui-muted focus:outline-none focus:ring-2 focus:ring-ui-accent/35 focus:border-ui-accent transition"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-ink placeholder:text-ui-muted focus:outline-none focus:ring-2 focus:ring-ui-accent/35 focus:border-ui-accent transition disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                 </div>
                 <button
                   type="button"
                   data-testid="save-notification-email-btn"
-                  disabled={isSavingNotifications}
+                  disabled={!isAdmin || isSavingNotifications}
                   onClick={handleSaveNotificationEmail}
-                  className="px-3.5 py-2.5 rounded-lg bg-ui-accent hover:bg-ui-accent-hover disabled:opacity-50 text-ui-accent-ink text-xs font-semibold transition shadow-sm flex items-center justify-center gap-1.5 shrink-0"
+                  className="px-3.5 py-2.5 rounded-lg bg-ui-accent hover:bg-ui-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-ui-accent-ink text-xs font-semibold transition shadow-sm flex items-center justify-center gap-1.5 shrink-0"
                 >
                   {isSavingNotifications ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -746,9 +768,9 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   data-testid="send-test-alert-btn"
-                  disabled={isSendingTestAlert}
+                  disabled={!isAdmin || isSendingTestAlert}
                   onClick={handleSendTestAlert}
-                  className="px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-body hover:bg-ui-subtle disabled:opacity-50 text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
+                  className="px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-body hover:bg-ui-subtle disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
                 >
                   {isSendingTestAlert ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-ui-accent" />
@@ -770,17 +792,17 @@ export default function SettingsPage() {
                 Purchase Order Requisition Alerts
               </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
-                  { id: "instant", label: "Instant Email", desc: "Alert immediately when order exceeds threshold" },
-                  { id: "daily", label: "Daily Digest", desc: "Batch requisitions into a 9:00 AM morning email" },
-                  { id: "none", label: "Muted", desc: "Only view in Approvals portal without emails" },
+                  { id: "instant" as const, label: "Instant Email", desc: "Alert immediately when order exceeds threshold" },
+                  { id: "none" as const, label: "Muted", desc: "Only view in Approvals portal without emails" },
                 ].map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => handleApprovalEmailChange(opt.id as any)}
-                    className={`p-3 rounded-xl border text-left transition ${
+                    disabled={!isAdmin}
+                    onClick={() => handleApprovalEmailChange(opt.id)}
+                    className={`p-3 rounded-xl border text-left transition disabled:opacity-60 disabled:cursor-not-allowed ${
                       approvalEmailPref === opt.id
                         ? "border-ui-accent bg-ui-accent-soft/50 text-ui-ink ring-1 ring-ui-accent/40"
                         : "border-ui-border hover:border-ui-accent/40 bg-ui-card text-ui-ink"
@@ -808,39 +830,18 @@ export default function SettingsPage() {
               </div>
               <button
                 type="button"
+                data-testid="low-stock-alerts-toggle"
+                disabled={!isAdmin}
                 onClick={handleLowStockToggle}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed ${
+                  !isAdmin ? "" : "cursor-pointer "
+                }${
                   lowStockAlerts ? "bg-ui-accent" : "bg-slate-300 dark:bg-slate-700"
                 }`}
               >
                 <span
                   className={`toggle-knob pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
                     lowStockAlerts ? "translate-x-5" : "translate-x-0"
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Toggle row: Weekly digest */}
-            <div className="pt-4 border-t border-ui-divider flex items-center justify-between gap-4">
-              <div>
-                <span className="text-xs font-bold text-ui-ink block">
-                  Weekly Department Spend Summary
-                </span>
-                <span className="text-[11px] text-ui-muted">
-                  Send automated Monday morning expense and requisition breakdown to department leads.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleWeeklyDigestToggle}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                  weeklyDigest ? "bg-ui-accent" : "bg-slate-300 dark:bg-slate-700"
-                }`}
-              >
-                <span
-                  className={`toggle-knob pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    weeklyDigest ? "translate-x-5" : "translate-x-0"
                   }`}
                 />
               </button>

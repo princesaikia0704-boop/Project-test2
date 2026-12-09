@@ -5,6 +5,9 @@ import { orderRepo } from "@/repositories/order.repo";
 import { orderDecisionSchema, safeIdentifierSchema } from "@/lib/validators/order.schema";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
+import { isUuid } from "@/lib/utils";
+import { isDatabaseMocked } from "@/lib/mock/utils";
+import { extractPgErrorCode } from "@/lib/auth/db-auth-utils";
 
 export const POST = withApiReliability(
   async (
@@ -22,6 +25,9 @@ export const POST = withApiReliability(
       return createErrorResponse("InvalidOrderId", "Valid order ID is required", 400);
     }
     const orderId = orderIdCheck.data;
+    if (!isDatabaseMocked() && !isUuid(orderId)) {
+      return createErrorResponse("InvalidOrderId", "Valid order UUID is required", 400);
+    }
 
     let rawBody: unknown;
     try {
@@ -44,7 +50,16 @@ export const POST = withApiReliability(
       return createErrorResponse(code, msg, 400);
     }
 
-    const order = await orderRepo.findByIdWithItems(orderId);
+    let order: Awaited<ReturnType<typeof orderRepo.findByIdWithItems>>;
+    try {
+      order = await orderRepo.findByIdWithItems(orderId);
+    } catch (err: unknown) {
+      const pgCode = extractPgErrorCode(err);
+      if (pgCode === "22P02" || pgCode === "23503" || pgCode === "23505") {
+        return createErrorResponse("ValidationError", "Invalid order identifier or reference", 400);
+      }
+      throw err;
+    }
     if (!order) {
       return createErrorResponse("OrderNotFound", "Order not found", 404);
     }
@@ -123,9 +138,13 @@ export const POST = withApiReliability(
           { status: 200 }
         );
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof DomainError) {
         return createErrorResponse(err.name, err.message, err.statusCode);
+      }
+      const pgCode = extractPgErrorCode(err);
+      if (pgCode === "22P02" || pgCode === "23503" || pgCode === "23505") {
+        return createErrorResponse("ValidationError", "Invalid order identifier or reference", 400);
       }
       throw err;
     }

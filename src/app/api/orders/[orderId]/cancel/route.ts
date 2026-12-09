@@ -3,7 +3,9 @@ import { withApiReliability, createErrorResponse, getRequestAuth } from "@/lib/h
 import { cancelOrder, DomainError } from "@/services/order.service";
 import { orderRepo } from "@/repositories/order.repo";
 import { cancelOrderSchema, safeIdentifierSchema } from "@/lib/validators/order.schema";
-import { normalizeUserUuid } from "@/lib/utils";
+import { normalizeUserUuid, isUuid } from "@/lib/utils";
+import { isDatabaseMocked } from "@/lib/mock/utils";
+import { extractPgErrorCode } from "@/lib/auth/db-auth-utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 
@@ -23,8 +25,20 @@ export const POST = withApiReliability(
       return createErrorResponse("InvalidOrderId", "Valid order ID is required", 400);
     }
     const orderId = orderIdCheck.data;
+    if (!isDatabaseMocked() && !isUuid(orderId)) {
+      return createErrorResponse("InvalidOrderId", "Valid order UUID is required", 400);
+    }
 
-    const order = await orderRepo.findByIdWithItems(orderId);
+    let order: Awaited<ReturnType<typeof orderRepo.findByIdWithItems>>;
+    try {
+      order = await orderRepo.findByIdWithItems(orderId);
+    } catch (err: unknown) {
+      const pgCode = extractPgErrorCode(err);
+      if (pgCode === "22P02" || pgCode === "23503" || pgCode === "23505") {
+        return createErrorResponse("ValidationError", "Invalid order identifier or reference", 400);
+      }
+      throw err;
+    }
     if (!order) {
       return createErrorResponse("OrderNotFound", "Order not found", 404);
     }
@@ -85,9 +99,13 @@ export const POST = withApiReliability(
         },
         { status: 200 }
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof DomainError) {
         return createErrorResponse(err.name, err.message, err.statusCode);
+      }
+      const pgCode = extractPgErrorCode(err);
+      if (pgCode === "22P02" || pgCode === "23503" || pgCode === "23505") {
+        return createErrorResponse("ValidationError", "Invalid order identifier or reference", 400);
       }
       throw err;
     }

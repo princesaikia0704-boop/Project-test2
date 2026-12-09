@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
+import { useCheckout } from "@/hooks/useCheckout";
 import { useStoreConfig } from "@/hooks/useStoreConfig";
 import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
@@ -23,47 +24,29 @@ export default function CartPage() {
   const { items, updateQuantity, removeFromCart, clearCart, cartTotalCents } = useCart();
   const { autoApproveLimitCents } = useStoreConfig();
   const [notes, setNotes] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { submitOrder, isSubmitting, errorMessage: error } = useCheckout({
+    onSuccess: (orderId) => {
+      clearCart();
+      router.push(
+        orderId
+          ? `/orders?placedOrder=${encodeURIComponent(orderId)}`
+          : "/orders?success=true"
+      );
+    },
+  });
 
   const hasThreshold = typeof autoApproveLimitCents === "number" && autoApproveLimitCents >= 0;
   const isAutoApproved = hasThreshold ? cartTotalCents < autoApproveLimitCents : null;
 
   const handleCheckout = async () => {
     if (items.length === 0 || isSubmitting) return;
-    setIsSubmitting(true);
-    setError(null);
-
-    const idempotencyKey = `chk-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-
-    try {
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": idempotencyKey,
-        },
-        body: JSON.stringify({
-          items: items.map((i) => ({
-            productId: i.product.id,
-            quantity: i.quantity,
-          })),
-          notes: notes.trim() || null,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || data.error || "Checkout submission failed");
-      }
-
-      clearCart();
-      router.push(`/orders?placedOrder=${data.orderId}`);
-    } catch (err: any) {
-      setError(err.message || "Failed to submit order");
-    } finally {
-      setIsSubmitting(false);
-    }
+    await submitOrder(
+      items.map((i) => ({
+        productId: i.product.id,
+        quantity: i.quantity,
+      })),
+      notes
+    );
   };
 
   if (items.length === 0) {
@@ -203,7 +186,7 @@ export default function CartPage() {
               </div>
               <div className="flex justify-between">
                 <span>Estimated Tax</span>
-                <span className="font-semibold text-ui-ink">₹0.00 (Exempt)</span>
+                <span className="font-semibold text-ui-ink">{formatCurrency(0)} (Exempt)</span>
               </div>
               <div className="pt-2 border-t border-ui-border flex justify-between text-sm">
                 <span className="font-bold text-ui-ink">Total Order</span>

@@ -1,17 +1,24 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Order, OrderStatus } from "@/lib/db/schema";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { Order } from "@/lib/db/schema";
 import { formatCurrency } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import {
   AlertCircle,
+  CheckCircle2,
   Loader2,
   Package,
 } from "lucide-react";
 
-export default function OrdersPage() {
+function OrdersContent() {
+  const searchParams = useSearchParams();
+  const placedOrder = searchParams.get("placedOrder");
+  const isSuccess = searchParams.get("success") === "true";
+  const showConfirmationBanner = Boolean(placedOrder || isSuccess);
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -56,12 +63,17 @@ export default function OrdersPage() {
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status: "CANCELLED" } : o))
       );
-    } catch (err: any) {
-      alert(err.message || "Failed to cancel order");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to cancel order";
+      alert(msg);
     } finally {
       setCancellingId(null);
     }
   };
+
+  const matchedPlacedOrder = placedOrder
+    ? orders.find((o) => o.id === placedOrder || o.orderNumber === placedOrder)
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -73,6 +85,23 @@ export default function OrdersPage() {
           </p>
         </div>
       </div>
+
+      {showConfirmationBanner && (
+        <div
+          data-testid="order-confirmation-banner"
+          className="p-4 ui-badge-success rounded-xl text-xs flex items-start gap-3 shadow-sm"
+        >
+          <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold text-sm">Order placed successfully!</p>
+            <p className="mt-0.5">
+              {placedOrder
+                ? `Your supply requisition (${matchedPlacedOrder?.orderNumber || placedOrder}) has been submitted and is listed below.`
+                : "Your supply requisition has been submitted and is listed below."}
+            </p>
+          </div>
+        </div>
+      )}
 
       {feedbackMessage && (
         <div className="p-3 ui-badge-success rounded-lg text-xs font-medium">
@@ -164,5 +193,20 @@ export default function OrdersPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function OrdersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-12 text-center text-ui-muted">
+          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" />
+          <p className="text-xs">Loading order history...</p>
+        </div>
+      }
+    >
+      <OrdersContent />
+    </Suspense>
   );
 }

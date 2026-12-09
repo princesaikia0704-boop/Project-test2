@@ -45,7 +45,7 @@ export async function GET(
     }
 
     const bytes = Buffer.from(record.dataBase64, "base64");
-    return new NextResponse(bytes, {
+    return new NextResponse(new Uint8Array(bytes), {
       status: 200,
       headers: {
         "Content-Type": record.mimeType,

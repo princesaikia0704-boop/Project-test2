@@ -103,7 +103,7 @@ function PasswordInput({
 
 function LoginContent() {
   const searchParams = useSearchParams();
-  const rawRedirect = searchParams.get("redirect");
+  const rawRedirect = searchParams.get("redirect") || searchParams.get("redirect_url");
   const isAddAccount = searchParams.get("add_account") === "1";
   const initialResetToken = searchParams.get("reset_token") || "";
 

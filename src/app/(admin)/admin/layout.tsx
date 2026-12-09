@@ -22,6 +22,7 @@ interface NavItem {
   label: string;
   icon: React.ReactNode;
   badge?: number;
+  adminOnly?: boolean;
 }
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -32,6 +33,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const safeLogoUrl = sanitizeSafeUrl(logoUrl, { allowDataImage: true });
   const [logoError, setLogoError] = useState(false);
   const [authState, setAuthState] = useState<"checking" | "authorized" | "unauthorized">("checking");
+  const [userRole, setUserRole] = useState<"ADMIN" | "MANAGER" | null>(null);
 
   useEffect(() => {
     setLogoError(false);
@@ -46,8 +48,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         if (!active) return;
         const role = data?.user?.role;
         if (data?.authenticated && (role === "ADMIN" || role === "MANAGER")) {
+          setUserRole(role);
           setAuthState("authorized");
         } else {
+          setUserRole(null);
           setAuthState("unauthorized");
           window.location.assign(`/login?redirect=${encodeURIComponent(pathname || "/admin")}`);
         }
@@ -84,7 +88,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return () => clearInterval(interval);
   }, [authState]);
 
-  const navItems: NavItem[] = [
+  const allNavItems: NavItem[] = [
     {
       href: "/admin",
       label: "Dashboard",
@@ -94,6 +98,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       href: "/admin/catalog",
       label: "Catalog",
       icon: <Package className="w-5 h-5" />,
+      adminOnly: true,
     },
     {
       href: "/admin/approvals",
@@ -110,8 +115,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       href: "/admin/audit-logs",
       label: "Audit Logs",
       icon: <ScrollText className="w-5 h-5" />,
+      adminOnly: true,
     },
   ];
+
+  const navItems = allNavItems.filter(
+    (item) => !item.adminOnly || userRole === "ADMIN"
+  );
 
   const isActive = (href: string) => {
     if (href === "/admin") return pathname === "/admin";
@@ -154,7 +164,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <div className="flex flex-col min-w-0">
               <span className="font-black text-sm leading-tight truncate">{companyName}</span>
               <span className="text-[10px] text-ui-sidebar-muted font-medium tracking-wide">
-                Admin Panel
+                {userRole === "MANAGER" ? "Manager Portal" : "Admin Panel"}
               </span>
             </div>
           )}

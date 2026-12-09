@@ -1,18 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiReliability, createErrorResponse } from "@/lib/http/api-handler";
-import { auditRepo } from "@/repositories/audit.repo";
+import { auditRepo, AuditLogWithAdmin } from "@/repositories/audit.repo";
 import { auditLogQuerySchema } from "@/lib/validators/store-config.schema";
-
-const USERS_MAP: Record<string, string> = {
-  "30000000-0000-0000-0000-000000000001": "Alex Chen (Employee)",
-  "30000000-0000-0000-0000-000000000002": "Carol Manager",
-  "30000000-0000-0000-0000-000000000003": "David Vance (Admin)",
-  "30000000-0000-0000-0000-000000000004": "Bob Staff Engineer",
-  "user-alice-emp": "Alex Chen (Employee)",
-  "user-carol-mgr": "Carol Manager",
-  "user-dave-adm": "David Vance (Admin)",
-  "user-bob-emp": "Bob Staff Engineer",
-};
 
 export const GET = withApiReliability(
   async (req: NextRequest) => {
@@ -46,9 +35,9 @@ export const GET = withApiReliability(
       offset,
     });
 
-    const formattedLogs = logs.map((log: any) => {
-      let parsedOld = log.oldValue;
-      let parsedNew = log.newValue;
+    const formattedLogs = logs.map((log: AuditLogWithAdmin) => {
+      let parsedOld: unknown = log.oldValue;
+      let parsedNew: unknown = log.newValue;
 
       if (typeof parsedOld === "string") {
         try {
@@ -63,9 +52,12 @@ export const GET = withApiReliability(
 
       return {
         ...log,
-        adminUserName: log.adminUserId
-          ? USERS_MAP[log.adminUserId] || log.adminUserId
-          : "System Automated",
+        adminUserName:
+          log.adminUserName ||
+          log.adminUserEmail ||
+          log.adminUserId ||
+          "System Automated",
+        adminUserEmail: log.adminUserEmail ?? null,
         oldValue: parsedOld,
         newValue: parsedNew,
       };

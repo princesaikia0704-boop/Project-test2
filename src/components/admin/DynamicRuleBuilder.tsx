@@ -32,6 +32,7 @@ export interface StoreConfig {
 export interface DynamicRuleBuilderProps {
   currentConfig: StoreConfig;
   onSave: (config: Partial<StoreConfig>) => void;
+  readOnly?: boolean;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -51,6 +52,7 @@ function wholeRupeesToCents(rupees: string): number {
 export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
   currentConfig,
   onSave,
+  readOnly = false,
 }) => {
   // Local form state — threshold displayed as whole natural rupees
   const [approvalRupees, setApprovalRupees] = useState(
@@ -70,6 +72,10 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
   // Handle local image file upload (validation + error reporting handled in useImageUpload)
   const handleLocalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (readOnly) {
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -110,13 +116,14 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
   // ── Handlers ───────────────────────────────────────────────────────────
   const handleReset = useCallback(() => {
+    if (readOnly) return;
     setApprovalRupees(centsToWholeRupees(currentConfig.auto_approve_limit_cents));
     setCompanyName(currentConfig.company_name);
     setLogoUrl(currentConfig.logo_url);
-  }, [currentConfig]);
+  }, [currentConfig, readOnly]);
 
   const handleSave = useCallback(() => {
-    if (!isFormValid || !hasChanges) return;
+    if (readOnly || !isFormValid || !hasChanges) return;
 
     // Only send changed fields
     const changes: Partial<StoreConfig> = {};
@@ -134,6 +141,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
     onSave(changes);
   }, [
+    readOnly,
     isFormValid,
     hasChanges,
     approvalRupees,
@@ -184,15 +192,18 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               inputMode="numeric"
               min="0"
               step="1"
+              disabled={readOnly}
               value={approvalRupees}
               onKeyDown={(e) => {
                 if (["e", "E", "+", "-", ".", ","].includes(e.key)) {
                   e.preventDefault();
                 }
               }}
-              onChange={(e) => setApprovalRupees(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => {
+                if (!readOnly) setApprovalRupees(e.target.value.replace(/\D/g, ""));
+              }}
               className={cn(
-                "w-full pl-8 pr-4 py-2.5 rounded-lg border text-ui-ink bg-ui-card font-semibold focus:outline-none focus:ring-2 transition-shadow",
+                "w-full pl-8 pr-4 py-2.5 rounded-lg border text-ui-ink bg-ui-card font-semibold focus:outline-none focus:ring-2 transition-shadow disabled:opacity-60 disabled:cursor-not-allowed",
                 validationErrors.approvalRupees
                   ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
                   : "border-ui-border focus:ring-ui-accent/35 focus:border-ui-accent"
@@ -217,11 +228,14 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
             data-testid="rule-builder-company-name"
             id="company-name"
             type="text"
+            disabled={readOnly}
             value={companyName}
-            onChange={(e) => setCompanyName(e.target.value)}
+            onChange={(e) => {
+              if (!readOnly) setCompanyName(e.target.value);
+            }}
             maxLength={255}
             className={cn(
-              "w-full px-4 py-2.5 rounded-lg border text-ui-ink bg-ui-card focus:outline-none focus:ring-2 transition-shadow",
+              "w-full px-4 py-2.5 rounded-lg border text-ui-ink bg-ui-card focus:outline-none focus:ring-2 transition-shadow disabled:opacity-60 disabled:cursor-not-allowed",
               validationErrors.companyName
                 ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
                 : "border-ui-border focus:ring-ui-accent/35 focus:border-ui-accent"
@@ -254,12 +268,14 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                 data-testid="rule-builder-logo-url"
                 id="logo-url"
                 type="text"
+                disabled={readOnly}
                 value={logoUrl}
                 onChange={(e) => {
+                  if (readOnly) return;
                   setLogoUrl(e.target.value);
                   clearError();
                 }}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-ink text-xs focus:outline-none focus:ring-2 focus:ring-ui-accent/35 focus:border-ui-accent transition"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-ui-border bg-ui-card text-ui-ink text-xs focus:outline-none focus:ring-2 focus:ring-ui-accent/35 focus:border-ui-accent transition disabled:opacity-60 disabled:cursor-not-allowed"
                 placeholder="https://example.com/logo.png or /logo.svg"
               />
             </div>
@@ -267,10 +283,10 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
             {/* Upload from Local File */}
             <label
               className={cn(
-                "inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-semibold shadow-sm transition cursor-pointer shrink-0",
-                isUploading
+                "inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-semibold shadow-sm transition shrink-0",
+                readOnly || isUploading
                   ? "opacity-60 cursor-not-allowed bg-ui-subtle text-ui-muted border-ui-border"
-                  : "bg-ui-card text-ui-body border-ui-border hover:bg-ui-subtle"
+                  : "cursor-pointer bg-ui-card text-ui-body border-ui-border hover:bg-ui-subtle"
               )}
             >
               {isUploading ? (
@@ -289,7 +305,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                 data-testid="logo-file-upload-input"
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 className="hidden"
-                disabled={isUploading}
+                disabled={readOnly || isUploading}
                 onChange={handleLocalFileUpload}
               />
             </label>
@@ -325,11 +341,13 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               </div>
               <button
                 type="button"
+                disabled={readOnly}
                 onClick={() => {
+                  if (readOnly) return;
                   setLogoUrl("");
                   clearError();
                 }}
-                className="text-xs text-rose-600 dark:text-rose-400 hover:underline font-semibold shrink-0"
+                className="text-xs text-rose-600 dark:text-rose-400 hover:underline font-semibold shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
               >
                 Clear
               </button>
@@ -344,10 +362,10 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           data-testid="rule-builder-reset-btn"
           type="button"
           onClick={handleReset}
-          disabled={!hasChanges}
+          disabled={readOnly || !hasChanges}
           className={cn(
             "flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-all",
-            hasChanges
+            !readOnly && hasChanges
               ? "text-ui-body bg-ui-card border-ui-border hover:bg-ui-subtle"
               : "text-ui-muted bg-ui-subtle border-ui-border opacity-60 cursor-not-allowed"
           )}
@@ -359,12 +377,12 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           data-testid="rule-builder-save-btn"
           type="button"
           onClick={handleSave}
-          disabled={!isFormValid || !hasChanges}
+          disabled={readOnly || !isFormValid || !hasChanges}
           className={cn(
             "flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all shadow-sm",
-            isFormValid && hasChanges
+            !readOnly && isFormValid && hasChanges
               ? "bg-ui-accent text-ui-accent-ink hover:bg-ui-accent-hover active:scale-95"
-              : "bg-ui-subtle text-ui-muted border border-ui-border cursor-not-allowed"
+              : "bg-ui-subtle text-ui-muted border border-ui-border cursor-not-allowed opacity-60"
           )}
         >
           <Save className="w-4 h-4" />

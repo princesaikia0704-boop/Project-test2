@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+  useCallback,
+} from "react";
 import { Product } from "@/lib/db/schema";
 
 export interface CartItem {
@@ -22,52 +30,218 @@ interface CartContextType {
   toggleDrawer: () => void;
 }
 
+interface CartState {
+  ownerId: string | null;
+  items: CartItem[];
+  hydrated: boolean;
+}
+
+const CART_KEY_PREFIX = "office_store_cart_";
+
+function getCartStorageKey(userId: string): string {
+  return `${CART_KEY_PREFIX}${userId}`;
+}
+
+function isValidStoredCartItem(entry: unknown): entry is CartItem {
+  if (!entry || typeof entry !== "object") return false;
+  const candidate = entry as { product?: unknown; quantity?: unknown };
+  if (!candidate.product || typeof candidate.product !== "object") return false;
+
+  const product = candidate.product as Record<string, unknown>;
+  if (typeof product.id !== "string" || product.id.trim().length === 0) return false;
+  if (typeof product.name !== "string" || product.name.trim().length === 0) return false;
+  if (
+    typeof product.priceCents !== "number" ||
+    !Number.isFinite(product.priceCents) ||
+    product.priceCents < 0
+  ) {
+    return false;
+  }
+  if (
+    typeof product.stockQuantity !== "number" ||
+    !Number.isInteger(product.stockQuantity) ||
+    product.stockQuantity < 0
+  ) {
+    return false;
+  }
+  if (
+    typeof candidate.quantity !== "number" ||
+    !Number.isInteger(candidate.quantity) ||
+    candidate.quantity <= 0
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+function parseStoredCart(raw: string | null): CartItem[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    const validItems: CartItem[] = [];
+    for (const entry of parsed) {
+      if (!isValidStoredCartItem(entry)) continue;
+      if (entry.product.stockQuantity <= 0) continue;
+      validItems.push({
+        product: entry.product,
+        quantity: Math.min(entry.quantity, entry.product.stockQuantity),
+      });
+    }
+    return validItems;
+  } catch {
+    return [];
+  }
+}
+
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [cartState, setCartState] = useState<CartState>({
+    ownerId: null,
+    items: [],
+    hydrated: false,
+  });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isInitialized, setIsInitialized] = useState(false);
 
-  // Load from localStorage on client mount
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("office_store_cart");
-      if (stored) {
-        setItems(JSON.parse(stored));
-      }
-    } catch {
-      // fallback
-    }
-    setIsInitialized(true);
+  const activeUserIdRef = useRef<string | null>(null);
+  const loadedKeyRef = useRef<string | null>(null);
+
+  const transitionUser = useCallback((nextUserId: string | null) => {
+    if (nextUserId === activeUserIdRef.current) return;
+    // Synchronously clear in-memory cart and loaded-key guard before switching userId
+    // so previous user's items can never be persisted under the next user's key.
+    loadedKeyRef.current = null;
+    activeUserIdRef.current = nextUserId;
+    setCartState({
+      ownerId: nextUserId,
+      items: [],
+      hydrated: false,
+    });
   }, []);
 
-  // Save to localStorage on change
-  useEffect(() => {
-    if (!isInitialized) return;
+  const syncAuthSession = useCallback(async () => {
     try {
-      localStorage.setItem("office_store_cart", JSON.stringify(items));
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      if (!res.ok) {
+        transitionUser(null);
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      const nextUserId =
+        data?.authenticated && typeof data?.user?.id === "string" && data.user.id.trim().length > 0
+          ? data.user.id.trim()
+          : null;
+      transitionUser(nextUserId);
     } catch {
-      // fallback
+      // Preserve current state on transient network failure
     }
-  }, [items, isInitialized]);
+  }, [transitionUser]);
+
+  // Resolve authenticated user on mount and on session/focus/storage events
+  useEffect(() => {
+    void syncAuthSession();
+
+    const handleSessionChanged = () => {
+      void syncAuthSession();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void syncAuthSession();
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      const currentOwner = activeUserIdRef.current;
+      if (e.key === null) {
+        setCartState((prev) => ({ ...prev, items: [] }));
+        return;
+      }
+      if (currentOwner && e.key === getCartStorageKey(currentOwner)) {
+        setCartState((prev) =>
+          prev.ownerId === currentOwner
+            ? { ...prev, items: parseStoredCart(e.newValue), hydrated: true }
+            : prev
+        );
+      }
+    };
+
+    window.addEventListener("auth-session-changed", handleSessionChanged);
+    window.addEventListener("focus", handleSessionChanged);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("auth-session-changed", handleSessionChanged);
+      window.removeEventListener("focus", handleSessionChanged);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [syncAuthSession]);
+
+  // Hydrate per-user cart from localStorage after userId transition
+  useEffect(() => {
+    const ownerId = cartState.ownerId;
+    if (!ownerId) {
+      loadedKeyRef.current = null;
+      return;
+    }
+    if (cartState.hydrated) return;
+
+    const key = getCartStorageKey(ownerId);
+    let parsed: CartItem[] = [];
+    try {
+      parsed = parseStoredCart(localStorage.getItem(key));
+    } catch {
+      parsed = [];
+    }
+
+    loadedKeyRef.current = key;
+    setCartState((prev) =>
+      prev.ownerId === ownerId && !prev.hydrated
+        ? { ownerId, items: parsed, hydrated: true }
+        : prev
+    );
+  }, [cartState.ownerId, cartState.hydrated]);
+
+  // Persist per-user cart to localStorage only after hydration for the active user
+  useEffect(() => {
+    if (!cartState.ownerId || !cartState.hydrated) return;
+    const key = getCartStorageKey(cartState.ownerId);
+    if (loadedKeyRef.current !== key) return;
+
+    try {
+      localStorage.setItem(key, JSON.stringify(cartState.items));
+    } catch {
+      // Ignore storage quota/access errors
+    }
+  }, [cartState]);
 
   const addToCart = (product: Product, quantity = 1) => {
-    setItems((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id);
+    setCartState((prev) => {
+      const existing = prev.items.find((item) => item.product.id === product.id);
       if (existing) {
         const nextQty = Math.min(
           existing.quantity + quantity,
           product.stockQuantity
         );
-        return prev.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: nextQty } : item
-        );
+        return {
+          ...prev,
+          items: prev.items.map((item) =>
+            item.product.id === product.id ? { ...item, quantity: nextQty } : item
+          ),
+        };
       }
-      return [
+      return {
         ...prev,
-        { product, quantity: Math.min(quantity, Math.max(1, product.stockQuantity)) },
-      ];
+        items: [
+          ...prev.items,
+          { product, quantity: Math.min(quantity, Math.max(1, product.stockQuantity)) },
+        ],
+      };
     });
     setIsDrawerOpen(true);
   };
@@ -77,22 +251,31 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       removeFromCart(productId);
       return;
     }
-    setItems((prev) =>
-      prev.map((item) => {
+    setCartState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => {
         if (item.product.id !== productId) return item;
         const boundedQty = Math.min(quantity, item.product.stockQuantity);
         return { ...item, quantity: boundedQty };
-      })
-    );
+      }),
+    }));
   };
 
   const removeFromCart = (productId: string) => {
-    setItems((prev) => prev.filter((item) => item.product.id !== productId));
+    setCartState((prev) => ({
+      ...prev,
+      items: prev.items.filter((item) => item.product.id !== productId),
+    }));
   };
 
   const clearCart = () => {
-    setItems([]);
+    setCartState((prev) => ({
+      ...prev,
+      items: [],
+    }));
   };
+
+  const items = cartState.items;
 
   const cartTotalCents = useMemo(
     () => items.reduce((sum, item) => sum + item.product.priceCents * item.quantity, 0),

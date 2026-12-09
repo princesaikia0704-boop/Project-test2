@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -18,7 +18,6 @@ import {
   Loader2,
   Inbox,
   History,
-  AlertCircle,
   FileText,
 } from "lucide-react";
 
@@ -146,10 +145,10 @@ export default function ApprovalsPage() {
         // Refresh department history in the background
         fetchDepartmentHistory(true);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       // Rollback on error
       setOrders(previousOrders);
-      alert(err.message || "Error processing approval");
+      alert(err instanceof Error ? err.message : "Error processing approval");
     } finally {
       setProcessingIds((prev) => {
         const next = new Set(prev);
@@ -382,37 +381,55 @@ export default function ApprovalsPage() {
 
                 {/* Expanded Order Items */}
                 {isExpanded && (
-                  <div className="border-t border-ui-divider bg-ui-subtle px-4 py-3">
-                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-ui-muted mb-2">
-                      Order Items ({order.items?.length || 0})
-                    </h4>
-                    {order.items && order.items.length > 0 ? (
-                      <div className="space-y-2">
-                        {order.items.map((item) => (
-                          <div
-                            key={item.id}
-                            className="flex items-center gap-3 bg-ui-card rounded-lg border border-ui-border p-3"
-                          >
-                            <div className="w-8 h-8 rounded-lg bg-ui-image flex items-center justify-center shrink-0">
-                              <Package className="w-4 h-4 text-ui-muted" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <span className="text-xs font-semibold text-ui-ink block truncate">
-                                {item.productName || item.productId}
-                              </span>
-                              <span className="text-[10px] text-ui-muted">
-                                Qty: {item.quantity} × {formatCurrency(item.unitPriceCents)}
-                              </span>
-                            </div>
-                            <span className="text-xs font-bold text-ui-ink tabular-nums">
-                              {formatCurrency(item.quantity * item.unitPriceCents)}
-                            </span>
-                          </div>
-                        ))}
+                  <div className="border-t border-ui-divider bg-ui-subtle px-4 py-3 space-y-3">
+                    {order.notes && order.notes.trim() && (
+                      <div
+                        data-testid={`order-notes-${order.id}`}
+                        className="flex items-start gap-2.5 bg-ui-card rounded-lg border border-ui-border p-3"
+                      >
+                        <FileText className="w-4 h-4 text-ui-accent shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-ui-muted block mb-0.5">
+                            Requisition Notes
+                          </span>
+                          <p className="text-xs text-ui-ink whitespace-pre-wrap break-words">
+                            {order.notes.trim()}
+                          </p>
+                        </div>
                       </div>
-                    ) : (
-                      <p className="text-xs text-ui-muted">No item details available.</p>
                     )}
+                    <div>
+                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-ui-muted mb-2">
+                        Order Items ({order.items?.length || 0})
+                      </h4>
+                      {order.items && order.items.length > 0 ? (
+                        <div className="space-y-2">
+                          {order.items.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center gap-3 bg-ui-card rounded-lg border border-ui-border p-3"
+                            >
+                              <div className="w-8 h-8 rounded-lg bg-ui-image flex items-center justify-center shrink-0">
+                                <Package className="w-4 h-4 text-ui-muted" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <span className="text-xs font-semibold text-ui-ink block truncate">
+                                  {item.productName || item.productId}
+                                </span>
+                                <span className="text-[10px] text-ui-muted">
+                                  Qty: {item.quantity} × {formatCurrency(item.unitPriceCents)}
+                                </span>
+                              </div>
+                              <span className="text-xs font-bold text-ui-ink tabular-nums">
+                                {formatCurrency(item.quantity * item.unitPriceCents)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-ui-muted">No item details available.</p>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

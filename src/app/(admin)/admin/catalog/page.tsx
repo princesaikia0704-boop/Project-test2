@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import { useImageUpload } from "@/hooks/useImageUpload";
@@ -16,13 +16,11 @@ import {
   X,
   Loader2,
   PackageX,
-  ChevronDown,
   ArrowUpDown,
   Save,
   Trash2,
   AlertTriangle,
   UploadCloud,
-  ImageIcon,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -33,9 +31,11 @@ type Tab = "products" | "categories";
 interface ProductFormData {
   name: string;
   description: string;
+  sku: string;
   priceCents: number;
   categoryId: string;
   stockQuantity: number;
+  lowStockThreshold: number;
   imageUrl: string;
   isActive: boolean;
 }
@@ -48,7 +48,6 @@ interface CategoryFormData {
 
 interface StockAdjustment {
   mode: "absolute" | "delta";
-  value: number;
   reason: string;
 }
 
@@ -82,23 +81,29 @@ export default function CatalogPage() {
   const defaultProductForm: ProductFormData = {
     name: "",
     description: "",
+    sku: "",
     priceCents: 0,
     categoryId: "",
     stockQuantity: 0,
+    lowStockThreshold: 5,
     imageUrl: "",
     isActive: true,
   };
   const [productForm, setProductForm] = useState<ProductFormData>(defaultProductForm);
   const [priceRupeesInput, setPriceRupeesInput] = useState<string>("");
+  const [stockQuantityInput, setStockQuantityInput] = useState<string>("0");
+  const [lowStockThresholdInput, setLowStockThresholdInput] = useState<string>("5");
 
   const defaultCategoryForm: CategoryFormData = { name: "", slug: "", isActive: true };
   const [categoryForm, setCategoryForm] = useState<CategoryFormData>(defaultCategoryForm);
 
-  const defaultStockAdj: StockAdjustment = { mode: "absolute", value: 0, reason: "" };
+  const defaultStockAdj: StockAdjustment = { mode: "absolute", reason: "" };
   const [stockAdj, setStockAdj] = useState<StockAdjustment>(defaultStockAdj);
+  const [stockInputText, setStockInputText] = useState<string>("0");
 
   // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Image upload state
@@ -173,6 +178,11 @@ export default function CatalogPage() {
   // ---------------------------------------------------------------------------
   // Product handlers
   // ---------------------------------------------------------------------------
+  const closeProductModal = () => {
+    setShowProductModal(false);
+    setModalError(null);
+  };
+
   const openAddProduct = () => {
     setEditingProduct(null);
     setProductForm({
@@ -180,66 +190,122 @@ export default function CatalogPage() {
       categoryId: categories[0]?.id || "",
     });
     setPriceRupeesInput("");
+    setStockQuantityInput("0");
+    setLowStockThresholdInput("5");
+    setModalError(null);
     clearUploadError();
     setShowProductModal(true);
   };
 
   const openEditProduct = (product: Product) => {
     const wholeRupees = Math.max(0, Math.round(product.priceCents / 100));
+    const threshold = product.lowStockThreshold ?? 5;
     setEditingProduct(product);
     setProductForm({
       name: product.name,
       description: product.description || "",
+      sku: product.sku || "",
       priceCents: wholeRupees * 100,
       categoryId: product.categoryId,
       stockQuantity: product.stockQuantity,
+      lowStockThreshold: threshold,
       imageUrl: product.imageUrl || "",
       isActive: product.isActive,
     });
     setPriceRupeesInput(String(wholeRupees));
+    setStockQuantityInput(String(product.stockQuantity));
+    setLowStockThresholdInput(String(threshold));
+    setModalError(null);
     clearUploadError();
     setShowProductModal(true);
   };
 
   const handleProductSubmit = async () => {
-    if (!productForm.name.trim()) return;
+    setModalError(null);
+    if (!productForm.name.trim()) {
+      setModalError("Product name is required.");
+      return;
+    }
+    if (!productForm.categoryId.trim()) {
+      setModalError("Please select a category.");
+      return;
+    }
+
+    const trimmedPrice = priceRupeesInput.trim();
+    if (!/^\d+$/.test(trimmedPrice)) {
+      setModalError("Price must be a valid non-negative whole rupee amount (no decimals).");
+      return;
+    }
+    const priceRupees = parseInt(trimmedPrice, 10);
+    if (!Number.isSafeInteger(priceRupees) || priceRupees < 0) {
+      setModalError("Price must be a valid non-negative whole number.");
+      return;
+    }
+
+    const trimmedStock = stockQuantityInput.trim();
+    if (!/^\d+$/.test(trimmedStock)) {
+      setModalError("Stock quantity must be a valid non-negative whole number.");
+      return;
+    }
+    const parsedStock = parseInt(trimmedStock, 10);
+
+    const trimmedThreshold = lowStockThresholdInput.trim();
+    if (!/^\d+$/.test(trimmedThreshold)) {
+      setModalError("Low stock threshold must be a valid non-negative whole number.");
+      return;
+    }
+    const parsedThreshold = parseInt(trimmedThreshold, 10);
+
     setIsSubmitting(true);
     try {
-      const body = {
+      const normalizedSku = productForm.sku.trim() || null;
+      const baseFields = {
         name: productForm.name.trim(),
         description: productForm.description.trim(),
-        priceCents: productForm.priceCents,
+        sku: normalizedSku,
+        priceCents: Math.round(priceRupees) * 100,
         categoryId: productForm.categoryId,
-        stockQuantity: productForm.stockQuantity,
+        lowStockThreshold: parsedThreshold,
         imageUrl: productForm.imageUrl.trim() || null,
         isActive: productForm.isActive,
       };
 
       let res: Response;
       if (editingProduct) {
+        const patchBody: Record<string, unknown> = {
+          id: editingProduct.id,
+          ...baseFields,
+        };
+        if (parsedStock !== editingProduct.stockQuantity) {
+          patchBody.stockDelta = parsedStock - editingProduct.stockQuantity;
+        }
         res = await fetch("/api/admin/products", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: editingProduct.id, ...body }),
+          body: JSON.stringify(patchBody),
         });
       } else {
         res = await fetch("/api/admin/products", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({
+            ...baseFields,
+            stockQuantity: parsedStock,
+          }),
         });
       }
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to save product");
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || err.error || "Failed to save product");
       }
 
       setFeedback({ type: "success", message: editingProduct ? "Product updated!" : "Product created!" });
+      setModalError(null);
       setShowProductModal(false);
       fetchProducts();
-    } catch (err: any) {
-      setFeedback({ type: "error", message: err.message || "Failed to save product" });
+    } catch (err: unknown) {
+      setModalError(err instanceof Error ? err.message : "Failed to save product");
     } finally {
       setIsSubmitting(false);
     }
@@ -261,51 +327,93 @@ export default function CatalogPage() {
         type: "success",
         message: `${product.name} ${product.isActive ? "deactivated" : "activated"}`,
       });
-    } catch (err: any) {
-      setFeedback({ type: "error", message: err.message });
+    } catch (err: unknown) {
+      setFeedback({ type: "error", message: err instanceof Error ? err.message : "Failed to toggle product" });
     }
   };
 
   const handleDeleteProduct = async () => {
     if (!productToDelete) return;
+    setModalError(null);
     setIsSubmitting(true);
     try {
       const res = await fetch(`/api/admin/products?id=${productToDelete.id}`, {
         method: "DELETE",
       });
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to delete product");
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || err.error || "Failed to delete product");
       }
       setFeedback({
         type: "success",
         message: `Product "${productToDelete.name}" was permanently deleted.`,
       });
       setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id));
+      setModalError(null);
       setProductToDelete(null);
-    } catch (err: any) {
-      setFeedback({ type: "error", message: err.message || "Failed to delete product" });
+    } catch (err: unknown) {
+      setModalError(err instanceof Error ? err.message : "Failed to delete product");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   // Stock adjustment
+  const closeStockModal = () => {
+    setShowStockModal(false);
+    setModalError(null);
+  };
+
   const openStockModal = (product: Product) => {
     setStockProduct(product);
-    setStockAdj({ mode: "absolute", value: product.stockQuantity, reason: "" });
+    setStockAdj({ mode: "absolute", reason: "" });
+    setStockInputText(String(product.stockQuantity));
+    setModalError(null);
     setShowStockModal(true);
   };
 
   const handleStockSubmit = async () => {
-    if (!stockProduct || !stockAdj.reason.trim()) return;
+    if (!stockProduct) return;
+    setModalError(null);
+
+    if (!stockAdj.reason.trim()) {
+      setModalError("Adjustment reason is required.");
+      return;
+    }
+
+    const trimmedVal = stockInputText.trim();
+    if (!/^[+-]?\d+$/.test(trimmedVal)) {
+      setModalError(
+        stockAdj.mode === "delta"
+          ? "Please enter a valid non-zero integer delta (e.g. 5 or -5)."
+          : "Please enter a valid non-negative whole number."
+      );
+      return;
+    }
+
+    const parsedValue = parseInt(trimmedVal, 10);
+    if (!Number.isSafeInteger(parsedValue)) {
+      setModalError("Stock value is out of valid integer range.");
+      return;
+    }
+
+    if (stockAdj.mode === "delta" && parsedValue === 0) {
+      setModalError("Delta must be a non-zero integer (e.g. 5 or -5).");
+      return;
+    }
+
+    if (stockAdj.mode === "absolute" && parsedValue < 0) {
+      setModalError("New quantity must be a non-negative integer.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const body: Record<string, unknown> = { reason: stockAdj.reason.trim() };
       if (stockAdj.mode === "absolute") {
-        body.newQuantity = stockAdj.value;
+        body.newQuantity = parsedValue;
       } else {
-        body.delta = stockAdj.value;
+        body.delta = parsedValue;
       }
 
       const res = await fetch(`/api/admin/products/${stockProduct.id}/stock`, {
@@ -315,8 +423,8 @@ export default function CatalogPage() {
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to adjust stock");
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || err.error || "Failed to adjust stock");
       }
 
       const result = await res.json();
@@ -324,10 +432,11 @@ export default function CatalogPage() {
         type: "success",
         message: `Stock updated: ${result.oldStock} → ${result.newStock}`,
       });
+      setModalError(null);
       setShowStockModal(false);
       fetchProducts();
-    } catch (err: any) {
-      setFeedback({ type: "error", message: err.message });
+    } catch (err: unknown) {
+      setModalError(err instanceof Error ? err.message : "Failed to adjust stock");
     } finally {
       setIsSubmitting(false);
     }
@@ -336,20 +445,31 @@ export default function CatalogPage() {
   // ---------------------------------------------------------------------------
   // Category handlers
   // ---------------------------------------------------------------------------
+  const closeCategoryModal = () => {
+    setShowCategoryModal(false);
+    setModalError(null);
+  };
+
   const openAddCategory = () => {
     setEditingCategory(null);
     setCategoryForm(defaultCategoryForm);
+    setModalError(null);
     setShowCategoryModal(true);
   };
 
   const openEditCategory = (category: Category) => {
     setEditingCategory(category);
     setCategoryForm({ name: category.name, slug: category.slug, isActive: category.isActive });
+    setModalError(null);
     setShowCategoryModal(true);
   };
 
   const handleCategorySubmit = async () => {
-    if (!categoryForm.name.trim() || !categoryForm.slug.trim()) return;
+    setModalError(null);
+    if (!categoryForm.name.trim() || !categoryForm.slug.trim()) {
+      setModalError("Category name and slug are required.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const body = {
@@ -374,15 +494,16 @@ export default function CatalogPage() {
       }
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to save category");
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || err.error || "Failed to save category");
       }
 
       setFeedback({ type: "success", message: editingCategory ? "Category updated!" : "Category created!" });
+      setModalError(null);
       setShowCategoryModal(false);
       fetchCategories();
-    } catch (err: any) {
-      setFeedback({ type: "error", message: err.message });
+    } catch (err: unknown) {
+      setModalError(err instanceof Error ? err.message : "Failed to save category");
     } finally {
       setIsSubmitting(false);
     }
@@ -644,7 +765,10 @@ export default function CatalogPage() {
                             <button
                               type="button"
                               data-testid={`delete-product-${product.id}`}
-                              onClick={() => setProductToDelete(product)}
+                              onClick={() => {
+                                setModalError(null);
+                                setProductToDelete(product);
+                              }}
                               title="Delete Product"
                               className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-ui-muted hover:text-rose-600 dark:hover:text-rose-400 transition"
                             >
@@ -758,13 +882,23 @@ export default function CatalogPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setShowProductModal(false)}
+                onClick={closeProductModal}
                 className="p-1 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-5 space-y-4">
+              {modalError && (
+                <div
+                  data-testid="modal-error"
+                  role="alert"
+                  className="flex items-start gap-2 p-3 rounded-lg border ui-badge-danger text-xs font-medium"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               {/* Name */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -843,24 +977,95 @@ export default function CatalogPage() {
                   </select>
                 </div>
               </div>
-              {/* Stock Quantity */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Stock Quantity
-                </label>
-                <input
-                  type="number"
-                  data-testid="product-stock-input"
-                  value={productForm.stockQuantity}
-                  onChange={(e) =>
-                    setProductForm({
-                      ...productForm,
-                      stockQuantity: parseInt(e.target.value || "0", 10),
-                    })
-                  }
-                  min="0"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500"
-                />
+              {/* Stock Quantity & Low Stock Threshold */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Stock Quantity
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    data-testid="product-stock-input"
+                    value={stockQuantityInput}
+                    onKeyDown={(e) => {
+                      if (["e", "E", "+", "-", ".", ","].includes(e.key)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => {
+                      const digitsOnly = e.target.value.replace(/\D/g, "");
+                      setStockQuantityInput(digitsOnly);
+                      const parsed = digitsOnly === "" ? 0 : parseInt(digitsOnly, 10);
+                      setProductForm({
+                        ...productForm,
+                        stockQuantity: Number.isFinite(parsed) ? parsed : 0,
+                      });
+                    }}
+                    min="0"
+                    step="1"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Low Stock Threshold
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    data-testid="product-low-stock-input"
+                    value={lowStockThresholdInput}
+                    onKeyDown={(e) => {
+                      if (["e", "E", "+", "-", ".", ","].includes(e.key)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => {
+                      const digitsOnly = e.target.value.replace(/\D/g, "");
+                      setLowStockThresholdInput(digitsOnly);
+                      const parsed = digitsOnly === "" ? 0 : parseInt(digitsOnly, 10);
+                      setProductForm({
+                        ...productForm,
+                        lowStockThreshold: Number.isFinite(parsed) ? parsed : 0,
+                      });
+                    }}
+                    min="0"
+                    step="1"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              {/* SKU & Active Status */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    SKU (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="product-sku-input"
+                    value={productForm.sku}
+                    onChange={(e) => setProductForm({ ...productForm, sku: e.target.value })}
+                    placeholder="e.g. PEN-BLK-01"
+                    maxLength={100}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500"
+                  />
+                </div>
+                <div className="flex items-center gap-2 py-2">
+                  <input
+                    type="checkbox"
+                    id="product-active"
+                    data-testid="product-active-checkbox"
+                    checked={productForm.isActive}
+                    onChange={(e) => setProductForm({ ...productForm, isActive: e.target.checked })}
+                    className="rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-indigo-600"
+                  />
+                  <label htmlFor="product-active" className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Active (visible in storefront)
+                  </label>
+                </div>
               </div>
 
               {/* Image Upload Zone */}
@@ -962,7 +1167,7 @@ export default function CatalogPage() {
             <div className="flex items-center justify-end gap-3 p-5 border-t border-ui-border">
               <button
                 type="button"
-                onClick={() => setShowProductModal(false)}
+                onClick={closeProductModal}
                 className="px-4 py-2 rounded-lg border border-ui-border text-xs font-semibold text-ui-body hover:bg-ui-subtle transition"
               >
                 Cancel
@@ -993,13 +1198,23 @@ export default function CatalogPage() {
               <h2 className="text-lg font-bold text-ui-ink">Adjust Stock</h2>
               <button
                 type="button"
-                onClick={() => setShowStockModal(false)}
+                onClick={closeStockModal}
                 className="p-1 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-5 space-y-4">
+              {modalError && (
+                <div
+                  data-testid="modal-error"
+                  role="alert"
+                  className="flex items-start gap-2 p-3 rounded-lg border ui-badge-danger text-xs font-medium"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div className="p-3 bg-ui-subtle border border-ui-border rounded-lg">
                 <span className="text-xs text-ui-muted block">Product</span>
                 <span className="font-semibold text-sm text-ui-ink">{stockProduct.name}</span>
@@ -1012,9 +1227,11 @@ export default function CatalogPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    setStockAdj({ ...stockAdj, mode: "absolute", value: stockProduct.stockQuantity })
-                  }
+                  onClick={() => {
+                    setStockAdj({ ...stockAdj, mode: "absolute" });
+                    setStockInputText(String(stockProduct.stockQuantity));
+                    setModalError(null);
+                  }}
                   className={`flex-1 py-2 rounded-lg text-xs font-semibold transition ${
                     stockAdj.mode === "absolute"
                       ? "bg-ui-accent text-ui-accent-ink"
@@ -1025,7 +1242,11 @@ export default function CatalogPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStockAdj({ ...stockAdj, mode: "delta", value: 0 })}
+                  onClick={() => {
+                    setStockAdj({ ...stockAdj, mode: "delta" });
+                    setStockInputText("");
+                    setModalError(null);
+                  }}
                   className={`flex-1 py-2 rounded-lg text-xs font-semibold transition ${
                     stockAdj.mode === "delta"
                       ? "bg-ui-accent text-ui-accent-ink"
@@ -1041,12 +1262,15 @@ export default function CatalogPage() {
                   {stockAdj.mode === "absolute" ? "New Quantity" : "Delta (+/-)"}
                 </label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   data-testid="stock-value-input"
-                  value={stockAdj.value}
-                  onChange={(e) =>
-                    setStockAdj({ ...stockAdj, value: parseInt(e.target.value || "0", 10) })
-                  }
+                  value={stockInputText}
+                  onChange={(e) => {
+                    setStockInputText(e.target.value);
+                    if (modalError) setModalError(null);
+                  }}
+                  placeholder={stockAdj.mode === "absolute" ? "e.g. 25" : "e.g. +10 or -5"}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500"
                 />
               </div>
@@ -1068,7 +1292,7 @@ export default function CatalogPage() {
             <div className="flex items-center justify-end gap-3 p-5 border-t border-ui-border">
               <button
                 type="button"
-                onClick={() => setShowStockModal(false)}
+                onClick={closeStockModal}
                 className="px-4 py-2 rounded-lg border border-ui-border text-xs font-semibold text-ui-body hover:bg-ui-subtle transition"
               >
                 Cancel
@@ -1105,13 +1329,23 @@ export default function CatalogPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setShowCategoryModal(false)}
+                onClick={closeCategoryModal}
                 className="p-1 rounded-lg hover:bg-ui-subtle text-ui-muted hover:text-ui-ink transition"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-5 space-y-4">
+              {modalError && (
+                <div
+                  data-testid="modal-error"
+                  role="alert"
+                  className="flex items-start gap-2 p-3 rounded-lg border ui-badge-danger text-xs font-medium"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Category Name *
@@ -1160,7 +1394,7 @@ export default function CatalogPage() {
             <div className="flex items-center justify-end gap-3 p-5 border-t border-ui-border">
               <button
                 type="button"
-                onClick={() => setShowCategoryModal(false)}
+                onClick={closeCategoryModal}
                 className="px-4 py-2 rounded-lg border border-ui-border text-xs font-semibold text-ui-body hover:bg-ui-subtle transition"
               >
                 Cancel
@@ -1187,26 +1421,41 @@ export default function CatalogPage() {
             data-testid="delete-product-modal"
             className="bg-ui-card border border-ui-border rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150"
           >
-            <div className="p-5 flex items-start gap-4">
-              <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="text-base font-bold text-ui-ink mb-1">Delete Product</h3>
-                <p className="text-xs text-ui-body leading-relaxed">
-                  Are you sure you want to delete <span className="font-semibold text-ui-ink">&ldquo;{productToDelete.name}&rdquo;</span>? This will permanently remove the item from the catalog and log this deletion to audit logs.
-                </p>
-                {productToDelete.sku && (
-                  <p className="text-[11px] font-mono text-ui-muted mt-2">
-                    SKU: {productToDelete.sku}
+            <div className="p-5 space-y-4">
+              {modalError && (
+                <div
+                  data-testid="modal-error"
+                  role="alert"
+                  className="flex items-start gap-2 p-3 rounded-lg border ui-badge-danger text-xs font-medium"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-base font-bold text-ui-ink mb-1">Delete Product</h3>
+                  <p className="text-xs text-ui-body leading-relaxed">
+                    Are you sure you want to delete <span className="font-semibold text-ui-ink">&ldquo;{productToDelete.name}&rdquo;</span>? This will permanently remove the item from the catalog and log this deletion to audit logs.
                   </p>
-                )}
+                  {productToDelete.sku && (
+                    <p className="text-[11px] font-mono text-ui-muted mt-2">
+                      SKU: {productToDelete.sku}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2.5 px-5 py-3.5 bg-ui-subtle border-t border-ui-border">
               <button
                 type="button"
-                onClick={() => setProductToDelete(null)}
+                onClick={() => {
+                  setProductToDelete(null);
+                  setModalError(null);
+                }}
                 disabled={isSubmitting}
                 className="px-4 py-2 rounded-lg border border-ui-border text-xs font-semibold text-ui-body hover:bg-ui-card transition"
               >

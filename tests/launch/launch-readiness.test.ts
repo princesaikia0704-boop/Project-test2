@@ -1,0 +1,325 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { NextRequest, NextResponse } from "next/server";
+import { mockDataStore } from "@/lib/db";
+import { redis, getIdempotencyKey } from "@/lib/cache/redis";
+import { withApiReliability } from "@/lib/http/api-handler";
+import {
+  createOrderWithACID,
+  rejectOrder,
+  cancelOrder,
+  approveOrder,
+} from "@/services/order.service";
+import { orderRepo } from "@/repositories/order.repo";
+import { adjustProductStock } from "@/services/inventory.service";
+import { auditRepo } from "@/repositories/audit.repo";
+import { signSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { GET as getAuditLogsRoute } from "@/app/api/admin/audit-logs/route";
+
+describe("Launch Readiness Verification Suite (Mock Mode)", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(async () => {
+    process.env.NODE_ENV = "test";
+    process.env.ENABLE_MOCK_SERVICES = "true";
+    process.env.MOCK_DATABASE = "true";
+    process.env.SESSION_SECRET =
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    process.env.NEXT_PUBLIC_APP_URL = "https://store.example.com";
+    process.env.ALLOWED_ORIGINS = "https://store.example.com";
+    mockDataStore.reset();
+    await redis.flushall();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.env = { ...originalEnv };
+  });
+
+  describe("1. Order Creation: Collision-Free Order Number & Idempotency Key", () => {
+    it("generates a 6+ char collision-safe orderNumber and deduplicates retries by idempotencyKey", async () => {
+      const productId = "50000000-0000-0000-0000-000000000006"; // Precision Mouse (stock 30, ₹70)
+      const initialStock = mockDataStore.getProductById(productId)!.stockQuantity;
+      const userId = "30000000-0000-0000-0000-000000000001";
+      const deptId = "10000000-0000-0000-0000-000000000001";
+      const idempotencyKey = "checkout-idem-key-001";
+
+      const first = await createOrderWithACID({
+        userId,
+        departmentId: deptId,
+        items: [{ productId, quantity: 2 }],
+        idempotencyKey,
+        notes: "Urgent peripheral restock",
+      });
+
+      const createdRecord = mockDataStore.getOrderById(first.orderId);
+      expect(createdRecord).not.toBeNull();
+      // ORD-YYYYMMDD-<6+ random chars>
+      expect(createdRecord!.orderNumber).toMatch(/^ORD-\d{8}-[A-Za-z0-9]{6,}$/);
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(initialStock - 2);
+
+      // Duplicate submission with same userId + idempotencyKey must NOT deduct stock again
+      const duplicate = await createOrderWithACID({
+        userId,
+        departmentId: deptId,
+        items: [{ productId, quantity: 2 }],
+        idempotencyKey,
+        notes: "Urgent peripheral restock",
+      });
+
+      expect(duplicate.orderId).toBe(first.orderId);
+      expect(duplicate.totalCents).toBe(first.totalCents);
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(initialStock - 2);
+    });
+  });
+
+  describe("2. API Reliability: Timeout Lock Retention & Redis Resilience", () => {
+    it("retains IN_PROGRESS idempotency lock on 504 timeout and caches late 200 completion", async () => {
+      let resolveSlowHandler!: (res: NextResponse) => void;
+      const slowHandler = vi.fn(
+        () =>
+          new Promise<NextResponse>((resolve) => {
+            resolveSlowHandler = resolve;
+          })
+      );
+
+      const wrapped = withApiReliability(slowHandler, {
+        requireIdempotency: true,
+        timeoutMs: 120,
+      });
+
+      const key = "timeout-lock-key-001";
+      const req1 = new NextRequest("https://store.example.com/api/orders", {
+        method: "POST",
+        headers: {
+          host: "store.example.com",
+          origin: "https://store.example.com",
+          "idempotency-key": key,
+          "x-timeout-ms": "100",
+        },
+      });
+
+      const res1 = await wrapped(req1);
+      expect(res1.status).toBe(504);
+
+      // Lock MUST still exist in IN_PROGRESS state so immediate retry returns 409
+      const lockEntry = await redis.get<{ state: string }>(getIdempotencyKey("anonymous", key));
+      expect(lockEntry?.state).toBe("IN_PROGRESS");
+
+      const req2 = new NextRequest("https://store.example.com/api/orders", {
+        method: "POST",
+        headers: {
+          host: "store.example.com",
+          origin: "https://store.example.com",
+          "idempotency-key": key,
+        },
+      });
+      const res2 = await wrapped(req2);
+      expect(res2.status).toBe(409);
+
+      // Once slow handler finishes with 200, late completion saves idempotency replay
+      resolveSlowHandler(NextResponse.json({ orderId: "ord-late-123" }, { status: 201 }));
+      await new Promise((r) => setTimeout(r, 25));
+
+      const req3 = new NextRequest("https://store.example.com/api/orders", {
+        method: "POST",
+        headers: {
+          host: "store.example.com",
+          origin: "https://store.example.com",
+          "idempotency-key": key,
+        },
+      });
+      const res3 = await wrapped(req3);
+      expect(res3.status).toBe(201);
+      expect(await res3.json()).toEqual({ orderId: "ord-late-123" });
+      expect(slowHandler).toHaveBeenCalledTimes(1);
+    });
+
+    it("degrades gracefully without 500 when Redis idempotency operations throw", async () => {
+      vi.spyOn(redis, "get").mockRejectedValue(new Error("Redis ECONNREFUSED"));
+      vi.spyOn(redis, "set").mockRejectedValue(new Error("Redis ECONNREFUSED"));
+      vi.spyOn(redis, "del").mockRejectedValue(new Error("Redis ECONNREFUSED"));
+
+      const wrapped = withApiReliability(
+        async () => NextResponse.json({ ok: true }, { status: 200 }),
+        { requireIdempotency: true }
+      );
+
+      const req = new NextRequest("https://store.example.com/api/orders", {
+        method: "POST",
+        headers: {
+          host: "store.example.com",
+          origin: "https://store.example.com",
+          "idempotency-key": "redis-outage-key",
+        },
+      });
+
+      const res = await wrapped(req);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+    });
+  });
+
+  describe("3. Reject & Cancel Order: Stock Restoration & 409 Conflict Guard", () => {
+    it("restores stock on rejectOrder and blocks double-resolution with 409", async () => {
+      const productId = "50000000-0000-0000-0000-000000000001"; // Chair ₹350 -> PENDING_APPROVAL
+      const initialStock = mockDataStore.getProductById(productId)!.stockQuantity;
+
+      const created = await createOrderWithACID({
+        userId: "30000000-0000-0000-0000-000000000001",
+        departmentId: "10000000-0000-0000-0000-000000000001",
+        items: [{ productId, quantity: 2 }],
+      });
+      expect(created.status).toBe("PENDING_APPROVAL");
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(initialStock - 2);
+
+      await rejectOrder(
+        created.orderId,
+        "30000000-0000-0000-0000-000000000002",
+        "Budget freeze for furniture",
+        { role: "MANAGER", departmentId: "10000000-0000-0000-0000-000000000001" }
+      );
+
+      expect(mockDataStore.getOrderById(created.orderId)!.status).toBe("REJECTED");
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(initialStock);
+
+      // Re-rejecting or approving must fail with 409
+      await expect(
+        rejectOrder(created.orderId, "30000000-0000-0000-0000-000000000002", "Duplicate")
+      ).rejects.toMatchObject({ statusCode: 409 });
+
+      await expect(
+        approveOrder(created.orderId, "30000000-0000-0000-0000-000000000002")
+      ).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    it("restores stock on cancelOrder and rejects subsequent cancel", async () => {
+      const productId = "50000000-0000-0000-0000-000000000003"; // Desk Converter ₹190 -> PENDING_APPROVAL
+      const initialStock = mockDataStore.getProductById(productId)!.stockQuantity;
+      const userId = "30000000-0000-0000-0000-000000000001";
+
+      const created = await createOrderWithACID({
+        userId,
+        departmentId: "10000000-0000-0000-0000-000000000001",
+        items: [{ productId, quantity: 1 }],
+      });
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(initialStock - 1);
+
+      await cancelOrder(created.orderId, userId, "No longer needed");
+      expect(mockDataStore.getOrderById(created.orderId)!.status).toBe("CANCELLED");
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(initialStock);
+
+      await expect(cancelOrder(created.orderId, userId, "Retry")).rejects.toMatchObject({
+        statusCode: 400,
+      });
+    });
+  });
+
+  describe("4. Order Repository Enriched Approval & Department Queries", () => {
+    it("returns userName, departmentName, notes, and items[].productName for pending approvals and department orders", async () => {
+      const productId = "50000000-0000-0000-0000-000000000005"; // Split Keyboard ₹130
+      const created = await createOrderWithACID({
+        userId: "30000000-0000-0000-0000-000000000001",
+        departmentId: "10000000-0000-0000-0000-000000000001",
+        items: [{ productId, quantity: 1 }],
+        notes: "Needed for ergonomic desk setup",
+      });
+
+      const pending = (await orderRepo.listPendingApprovals(
+        "10000000-0000-0000-0000-000000000001"
+      )) as any[];
+      const targetPending = pending.find((o) => o.id === created.orderId);
+      expect(targetPending).toBeDefined();
+      expect(targetPending.userName).toBe("Alex Chen");
+      expect(targetPending.departmentName).toBe("Engineering");
+      expect(targetPending.notes).toBe("Needed for ergonomic desk setup");
+      expect(Array.isArray(targetPending.items)).toBe(true);
+      expect(targetPending.items[0].productName).toBe("Wireless Ergonomic Split Keyboard");
+
+      const deptOrders = (await orderRepo.listDepartmentOrders(
+        "10000000-0000-0000-0000-000000000001"
+      )) as any[];
+      const targetDeptOrder = deptOrders.find((o) => o.id === created.orderId);
+      expect(targetDeptOrder).toBeDefined();
+      expect(targetDeptOrder.userName).toBe("Alex Chen");
+      expect(targetDeptOrder.departmentName).toBe("Engineering");
+      expect(targetDeptOrder.items[0].productName).toBe("Wireless Ergonomic Split Keyboard");
+    });
+  });
+
+  describe("5. Inventory Service: Atomic Delta & Negative Stock Guard", () => {
+    it("applies atomic delta adjustments and rejects negative stock results", async () => {
+      const productId = "50000000-0000-0000-0000-000000000006"; // stock 30
+      const res = await adjustProductStock({
+        productId,
+        delta: -5,
+        reason: "Damaged batch write-off",
+        adminUserId: "30000000-0000-0000-0000-000000000003",
+      });
+
+      expect(res.oldStock).toBe(30);
+      expect(res.newStock).toBe(25);
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(25);
+
+      await expect(
+        adjustProductStock({
+          productId,
+          delta: -100,
+          reason: "Invalid over-deduction",
+          adminUserId: "30000000-0000-0000-0000-000000000003",
+        })
+      ).rejects.toMatchObject({
+        name: "NegativeStockError",
+        statusCode: 400,
+      });
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(25);
+    });
+  });
+
+  describe("6. Dynamic Audit Log User Name Resolution", () => {
+    it("resolves arbitrary user names dynamically without hardcoded USERS_MAP", async () => {
+      const customUser = mockDataStore.createLocalUser({
+        email: "priya.nair@company.com",
+        name: "Priya Nair",
+        passwordHash: "hashed",
+        departmentId: "10000000-0000-0000-0000-000000000001",
+      });
+
+      await auditRepo.record({
+        adminUserId: customUser.id,
+        action: "UPDATE",
+        entityType: "PRODUCT",
+        entityId: "50000000-0000-0000-0000-000000000001",
+        oldValue: JSON.stringify({ stockQuantity: 10 }),
+        newValue: JSON.stringify({ stockQuantity: 12 }),
+      });
+
+      const { logs } = await auditRepo.listLogsWithCount({ adminUserId: customUser.id });
+      expect(logs.length).toBe(1);
+      expect(logs[0].adminUserName).toBe("Priya Nair");
+
+      const adminToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000003",
+        role: "ADMIN",
+        dept: "10000000-0000-0000-0000-000000000005",
+        email: "david.vance@company.com",
+        name: "David Vance",
+        ver: 1,
+      });
+
+      const req = new NextRequest("https://store.example.com/api/admin/audit-logs?limit=20", {
+        method: "GET",
+        headers: {
+          host: "store.example.com",
+          cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+        },
+      });
+
+      const res = await getAuditLogsRoute(req);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      const matched = body.logs.find((l: any) => l.adminUserId === customUser.id);
+      expect(matched).toBeDefined();
+      expect(matched.adminUserName).toBe("Priya Nair");
+    });
+  });
+});

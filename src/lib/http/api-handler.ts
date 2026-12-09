@@ -89,6 +89,33 @@ export function createErrorResponse(
   return res;
 }
 
+async function bestEffortSaveIdempotency(
+  userId: string,
+  key: string,
+  status: number,
+  data: unknown
+): Promise<void> {
+  try {
+    await saveIdempotencyResponse(userId, key, status, data);
+  } catch (err) {
+    console.warn(
+      "[api-handler] Failed to persist idempotency response:",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
+async function bestEffortReleaseIdempotency(userId: string, key: string): Promise<void> {
+  try {
+    await releaseIdempotencyLock(userId, key);
+  } catch (err) {
+    console.warn(
+      "[api-handler] Failed to release idempotency lock:",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
 export function withApiReliability(
   handler: ApiRouteHandler,
   options: ApiHandlerOptions = {}
@@ -177,30 +204,38 @@ export function withApiReliability(
     let lockAcquired = false;
 
     if (idempotencyKey) {
-      const lock = await acquireIdempotencyLock(effectiveUserId, idempotencyKey);
+      try {
+        const lock = await acquireIdempotencyLock(effectiveUserId, idempotencyKey);
 
-      if (!lock.acquired) {
-        const cacheKey = getIdempotencyKey(effectiveUserId, idempotencyKey);
-        const existing = lock.existing ?? (await redis.get<IdempotencyEntry>(cacheKey));
-        if (!existing || existing.state === "IN_PROGRESS") {
-          return createErrorResponse(
-            "IdempotencyConflict",
-            "Order submission currently in-flight",
-            409
-          );
+        if (!lock.acquired) {
+          const cacheKey = getIdempotencyKey(effectiveUserId, idempotencyKey);
+          const existing = lock.existing ?? (await redis.get<IdempotencyEntry>(cacheKey));
+          if (!existing || existing.state === "IN_PROGRESS") {
+            return createErrorResponse(
+              "IdempotencyConflict",
+              "Order submission currently in-flight",
+              409
+            );
+          }
+          const replayRes = NextResponse.json(existing.data, {
+            status: existing.status,
+            headers: {
+              "content-type": "application/json",
+              "x-cache": "IDEMPOTENT_HIT",
+            },
+          });
+          applySecurityHeaders(replayRes.headers);
+          return replayRes;
         }
-        const replayRes = NextResponse.json(existing.data, {
-          status: existing.status,
-          headers: {
-            "content-type": "application/json",
-            "x-cache": "IDEMPOTENT_HIT",
-          },
-        });
-        applySecurityHeaders(replayRes.headers);
-        return replayRes;
-      }
 
-      lockAcquired = lock.acquired;
+        lockAcquired = lock.acquired;
+      } catch (redisErr) {
+        console.warn(
+          "[api-handler] Redis idempotency lock check failed; degrading gracefully:",
+          redisErr instanceof Error ? redisErr.message : String(redisErr)
+        );
+        lockAcquired = false;
+      }
     }
 
     // 4. Timeout Controller (8000ms SLA - T1-F07-03, T2-F07-01)
@@ -226,8 +261,10 @@ export function withApiReliability(
       }, effectiveTimeoutMs);
     });
 
+    let executionPromise: Promise<NextResponse> | undefined;
+
     try {
-      const executionPromise = (async () => {
+      executionPromise = (async () => {
         return await handler(req, context);
       })();
 
@@ -239,17 +276,21 @@ export function withApiReliability(
           try {
             const clone = response.clone();
             const responseData = await clone.json();
-            await saveIdempotencyResponse(
+            await bestEffortSaveIdempotency(
               effectiveUserId,
               idempotencyKey,
               response.status,
               responseData
             );
-          } catch {
-            await releaseIdempotencyLock(effectiveUserId, idempotencyKey);
+          } catch (cloneErr) {
+            console.warn(
+              "[api-handler] Failed to cache 2xx idempotency response:",
+              cloneErr instanceof Error ? cloneErr.message : String(cloneErr)
+            );
+            await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
           }
         } else {
-          await releaseIdempotencyLock(effectiveUserId, idempotencyKey);
+          await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
         }
       }
 
@@ -258,16 +299,57 @@ export function withApiReliability(
     } catch (thrown: any) {
       if (timeoutTimer) clearTimeout(timeoutTimer);
 
-      if (idempotencyKey && lockAcquired) {
-        await releaseIdempotencyLock(effectiveUserId, idempotencyKey);
-      }
+      const isTimeout =
+        hasTimedOut || thrown?.message === "REQUEST_TIMEOUT" || thrown?.name === "TimeoutError";
 
-      if (hasTimedOut || thrown?.message === "REQUEST_TIMEOUT" || thrown?.name === "TimeoutError") {
+      if (isTimeout) {
+        // Keep IN_PROGRESS lock while late DB transaction may still commit.
+        // Settle Redis idempotency and prevent UnhandledPromiseRejection via .then/.catch.
+        if (executionPromise) {
+          executionPromise
+            .then(async (lateResponse) => {
+              if (!idempotencyKey || !lockAcquired) return;
+              if (lateResponse.status >= 200 && lateResponse.status < 300) {
+                try {
+                  const clone = lateResponse.clone();
+                  const lateData = await clone.json();
+                  await bestEffortSaveIdempotency(
+                    effectiveUserId,
+                    idempotencyKey,
+                    lateResponse.status,
+                    lateData
+                  );
+                } catch (cloneErr) {
+                  console.warn(
+                    "[api-handler] Failed to parse late 2xx response after timeout:",
+                    cloneErr instanceof Error ? cloneErr.message : String(cloneErr)
+                  );
+                  await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+                }
+              } else {
+                await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+              }
+            })
+            .catch(async (lateErr) => {
+              console.warn(
+                "[api-handler] Late handler rejection after timeout:",
+                lateErr instanceof Error ? lateErr.message : String(lateErr)
+              );
+              if (idempotencyKey && lockAcquired) {
+                await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+              }
+            });
+        }
+
         return createErrorResponse(
           "TimeoutError",
           `Request execution exceeded ${effectiveTimeoutMs}ms SLA limit`,
           504
         );
+      }
+
+      if (idempotencyKey && lockAcquired) {
+        await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
       }
 
       const rawErrorMsg =

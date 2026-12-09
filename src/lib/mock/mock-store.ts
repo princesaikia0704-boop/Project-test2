@@ -3,6 +3,7 @@
  * Provides zero-crash fallback resilience when live database is unconfigured.
  */
 
+import { randomBytes } from "crypto";
 import {
   SEED_DEPARTMENTS,
   SEED_USERS,
@@ -37,6 +38,7 @@ export interface OrderRecord {
   approvedByUserId: string | null;
   rejectionReason: string | null;
   notes: string | null;
+  idempotencyKey?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -167,6 +169,7 @@ export class MockDataStore {
       approvedByUserId: "user-carol-mgr", // Carol Manager
       rejectionReason: null,
       notes: "Sample initial order - Precision Mouse",
+      idempotencyKey: null,
       createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
       updatedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
     });
@@ -192,6 +195,7 @@ export class MockDataStore {
       approvedByUserId: null,
       rejectionReason: null,
       notes: "Ergonomic Mesh Task Chair for remote workstation",
+      idempotencyKey: null,
       createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000), // 2 hours ago
       updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
     });
@@ -217,6 +221,7 @@ export class MockDataStore {
       approvedByUserId: null,
       rejectionReason: null,
       notes: "Height-Adjustable Standing Desk Converter for sprint station",
+      idempotencyKey: null,
       createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000), // 1 day ago
       updatedAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
     });
@@ -242,6 +247,7 @@ export class MockDataStore {
       approvedByUserId: "user-carol-mgr",
       rejectionReason: "Quarterly ergonomic allowance exceeded. Please re-submit next fiscal cycle.",
       notes: "Active Sitting Balance Stool",
+      idempotencyKey: null,
       createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), // 3 days ago
       updatedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
     });
@@ -414,22 +420,42 @@ export class MockDataStore {
     orderData: Omit<OrderRecord, "id" | "orderNumber" | "createdAt" | "updatedAt">,
     itemsData: { productId: string; quantity: number; unitPriceCents: number }[]
   ): { order: OrderRecord; items: OrderItemRecord[] } {
-    const orderId = `60000000-${Date.now().toString(16).padStart(12, "0")}`;
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    const orderNumber = `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${rand}`;
+    if (orderData.idempotencyKey) {
+      for (const existing of this.orders.values()) {
+        if (
+          existing.userId === orderData.userId &&
+          existing.idempotencyKey === orderData.idempotencyKey
+        ) {
+          throw Object.assign(
+            new Error('duplicate key value violates unique constraint "orders_user_idempotency_key_idx"'),
+            { code: "23505", constraint: "orders_user_idempotency_key_idx" }
+          );
+        }
+      }
+    }
+
+    const orderId = crypto.randomUUID();
+    const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    let orderNumber = `ORD-${datePrefix}-${randomBytes(3).toString("hex").toUpperCase()}`;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const collision = Array.from(this.orders.values()).some((o) => o.orderNumber === orderNumber);
+      if (!collision) break;
+      orderNumber = `ORD-${datePrefix}-${randomBytes(3).toString("hex").toUpperCase()}`;
+    }
     const now = new Date();
 
     const order: OrderRecord = {
       id: orderId,
       orderNumber,
       ...orderData,
+      idempotencyKey: orderData.idempotencyKey ?? null,
       createdAt: now,
       updatedAt: now,
     };
 
     const createdItems: OrderItemRecord[] = [];
     for (const it of itemsData) {
-      const itemId = `70000000-${Date.now().toString(16).padStart(12, "0")}-${Math.random().toString(16).slice(2, 6)}`;
+      const itemId = crypto.randomUUID();
       const rec: OrderItemRecord = {
         id: itemId,
         orderId,
@@ -445,6 +471,21 @@ export class MockDataStore {
 
     this.orders.set(orderId, order);
     return { order, items: createdItems };
+  }
+
+  public findOrderByUserAndIdempotencyKey(
+    userId: string,
+    idempotencyKey: string
+  ): (OrderRecord & { items: (OrderItemRecord & { product?: ProductSeed })[]; itemsCount: number }) | null {
+    for (const order of this.orders.values()) {
+      if (order.userId === userId && order.idempotencyKey === idempotencyKey) {
+        const detailed = this.getOrderById(order.id);
+        if (detailed) {
+          return { ...detailed, itemsCount: detailed.items.length };
+        }
+      }
+    }
+    return null;
   }
 
   public getOrderById(id: string): (OrderRecord & { items: (OrderItemRecord & { product?: ProductSeed })[]; user?: UserSeed; department?: DepartmentSeed }) | null {

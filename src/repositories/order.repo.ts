@@ -3,7 +3,8 @@
  * Handles transactional order placement, relations expansion, approval queue, and state mutations.
  */
 
-import { desc, eq, and, sql } from "drizzle-orm";
+import { randomBytes } from "crypto";
+import { desc, eq, and, inArray, sql, SQL } from "drizzle-orm";
 import { db, schema, mockDataStore } from "@/lib/db";
 import {
   Order,
@@ -17,10 +18,61 @@ import {
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { normalizeDepartmentUuid, normalizeUserUuid } from "@/lib/utils";
 
+export interface EnrichedOrderItem extends OrderItem {
+  productName: string;
+  product?: Product;
+}
+
+export interface EnrichedOrder extends Order {
+  userName: string;
+  userEmail: string | null;
+  departmentName: string;
+  items: EnrichedOrderItem[];
+}
+
 export interface OrderWithRelations extends Order {
   items: (OrderItem & { product?: Product })[];
   user?: User;
   department?: Department;
+}
+
+function generateOrderNumber(): string {
+  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const randomPart = randomBytes(3).toString("hex").toUpperCase();
+  return `ORD-${datePart}-${randomPart}`;
+}
+
+function getPgErrorDetails(err: unknown): {
+  code: string | null;
+  constraint: string;
+  detail: string;
+  message: string;
+} {
+  const e = (err && typeof err === "object" ? err : {}) as {
+    code?: unknown;
+    constraint?: unknown;
+    detail?: unknown;
+    message?: unknown;
+    cause?: { code?: unknown; constraint?: unknown; detail?: unknown; message?: unknown };
+  };
+  const code =
+    typeof e.code === "string" && e.code
+      ? e.code
+      : e.cause && typeof e.cause.code === "string" && e.cause.code
+      ? e.cause.code
+      : null;
+  const constraint = String(e.constraint ?? e.cause?.constraint ?? "");
+  const detail = String(e.detail ?? e.cause?.detail ?? "");
+  const message = String(e.message ?? e.cause?.message ?? "");
+  return { code, constraint, detail, message };
+}
+
+function isOrderNumberCollision(err: unknown): boolean {
+  const { code, constraint, detail, message } = getPgErrorDetails(err);
+  if (code !== "23505") return false;
+  const combined = `${constraint} ${detail} ${message}`.toLowerCase();
+  if (combined.includes("idempotency")) return false;
+  return combined.includes("orders_order_number_idx") || combined.includes("order_number");
 }
 
 export interface ListOrdersOptions {
@@ -38,9 +90,14 @@ export interface IOrderRepository {
     tx?: any
   ): Promise<{ order: Order; items: OrderItem[] }>;
   findByIdWithItems(orderId: string, tx?: any): Promise<OrderWithRelations | null>;
+  findByUserAndIdempotencyKey(
+    userId: string,
+    idempotencyKey: string,
+    tx?: any
+  ): Promise<(Order & { itemsCount: number }) | null>;
   listByUserId(userId: string, options?: { limit?: number; offset?: number }): Promise<Order[]>;
-  listPendingApprovals(departmentId?: string, options?: { limit?: number; offset?: number }): Promise<Order[]>;
-  listDepartmentOrders(departmentId?: string, options?: { status?: Order["status"]; limit?: number; offset?: number }): Promise<Order[]>;
+  listPendingApprovals(departmentId?: string, options?: { limit?: number; offset?: number }): Promise<EnrichedOrder[]>;
+  listDepartmentOrders(departmentId?: string, options?: { status?: Order["status"]; limit?: number; offset?: number }): Promise<EnrichedOrder[]>;
   updateStatus(
     orderId: string,
     status: Order["status"],
@@ -76,15 +133,46 @@ export class OrderRepository implements IOrderRepository {
     }
 
     const client = tx || db;
-    const orderNumber = `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const maxAttempts = 5;
+    let createdOrder: Order | undefined;
 
-    const [createdOrder] = await client
-      .insert(schema.orders)
-      .values({
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const orderNumber = generateOrderNumber();
+      const valuesToInsert = {
         ...orderData,
+        idempotencyKey: orderData.idempotencyKey ?? null,
         orderNumber,
-      })
-      .returning();
+      };
+
+      try {
+        if (tx) {
+          // Nested savepoint prevents a 23505 on order_number from aborting the outer tx (25P02)
+          const [inserted] = await tx.transaction(async (sp: any) => {
+            return await sp
+              .insert(schema.orders)
+              .values(valuesToInsert)
+              .returning();
+          });
+          createdOrder = inserted;
+        } else {
+          const [inserted] = await client
+            .insert(schema.orders)
+            .values(valuesToInsert)
+            .returning();
+          createdOrder = inserted;
+        }
+        break;
+      } catch (err) {
+        if (isOrderNumberCollision(err) && attempt < maxAttempts) {
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    if (!createdOrder) {
+      throw new Error("Failed to generate a unique order number after maximum retries");
+    }
 
     const lineItemsToInsert = itemsData.map((item) => ({
       ...item,
@@ -97,6 +185,54 @@ export class OrderRepository implements IOrderRepository {
       .returning();
 
     return { order: createdOrder, items: createdItems };
+  }
+
+  async findByUserAndIdempotencyKey(
+    userId: string,
+    idempotencyKey: string,
+    tx?: any
+  ): Promise<(Order & { itemsCount: number }) | null> {
+    if (!idempotencyKey) return null;
+
+    if (isDatabaseMocked()) {
+      let normalized = userId;
+      try {
+        normalized = normalizeUserUuid(userId);
+      } catch {
+        normalized = userId;
+      }
+      const found =
+        mockDataStore.findOrderByUserAndIdempotencyKey(normalized, idempotencyKey) ??
+        (normalized !== userId
+          ? mockDataStore.findOrderByUserAndIdempotencyKey(userId, idempotencyKey)
+          : null);
+      return found ? (found as unknown as Order & { itemsCount: number }) : null;
+    }
+
+    const validUserId = normalizeUserUuid(userId);
+    const client = tx || db;
+    const [order] = await client
+      .select()
+      .from(schema.orders)
+      .where(
+        and(
+          eq(schema.orders.userId, validUserId),
+          eq(schema.orders.idempotencyKey, idempotencyKey)
+        )
+      )
+      .limit(1);
+
+    if (!order) return null;
+
+    const countRows = await client
+      .select({ count: sql<number>`count(*)` })
+      .from(schema.orderItems)
+      .where(eq(schema.orderItems.orderId, order.id));
+
+    return {
+      ...order,
+      itemsCount: Number(countRows[0]?.count ?? 0),
+    };
   }
 
   async findByIdWithItems(orderId: string, tx?: any): Promise<OrderWithRelations | null> {
@@ -164,10 +300,64 @@ export class OrderRepository implements IOrderRepository {
     return rows;
   }
 
+  private async listEnrichedOrdersLive(
+    whereClause: SQL | undefined,
+    limit: number,
+    offset: number
+  ): Promise<EnrichedOrder[]> {
+    const joinedRows = await db
+      .select({
+        order: schema.orders,
+        userName: schema.users.name,
+        userEmail: schema.users.email,
+        departmentName: schema.departments.name,
+      })
+      .from(schema.orders)
+      .leftJoin(schema.users, eq(schema.orders.userId, schema.users.id))
+      .leftJoin(schema.departments, eq(schema.orders.departmentId, schema.departments.id))
+      .where(whereClause)
+      .orderBy(desc(schema.orders.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    const orderIds = joinedRows.map((r) => r.order.id);
+    const itemsByOrderId = new Map<string, EnrichedOrderItem[]>();
+
+    if (orderIds.length > 0) {
+      const itemRows = await db
+        .select({
+          item: schema.orderItems,
+          product: schema.products,
+        })
+        .from(schema.orderItems)
+        .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+        .where(inArray(schema.orderItems.orderId, orderIds));
+
+      for (const row of itemRows) {
+        const list = itemsByOrderId.get(row.item.orderId) ?? [];
+        list.push({
+          ...row.item,
+          productName: row.product?.name || row.item.productId,
+          product: row.product ?? undefined,
+        });
+        itemsByOrderId.set(row.item.orderId, list);
+      }
+    }
+
+    return joinedRows.map((row) => ({
+      ...row.order,
+      notes: row.order.notes ?? null,
+      userName: row.userName || row.userEmail || row.order.userId,
+      userEmail: row.userEmail ?? null,
+      departmentName: row.departmentName || row.order.departmentId,
+      items: itemsByOrderId.get(row.order.id) ?? [],
+    }));
+  }
+
   async listPendingApprovals(
     departmentId?: string,
     options?: { limit?: number; offset?: number }
-  ): Promise<Order[]> {
+  ): Promise<EnrichedOrder[]> {
     if (isDatabaseMocked()) {
       const orders = mockDataStore.getOrders({
         departmentId,
@@ -177,38 +367,39 @@ export class OrderRepository implements IOrderRepository {
       });
       return orders.map((o) => {
         const detailed = mockDataStore.getOrderById(o.id);
-        if (!detailed) return o as unknown as Order;
+        const enrichedItems: EnrichedOrderItem[] = (detailed?.items ?? []).map((it) => ({
+          ...it,
+          productName: it.product?.name || it.productId,
+          product: it.product as unknown as Product | undefined,
+        }));
         return {
-          ...o,
-          items: detailed.items,
-          userName: detailed.user?.name || o.userId,
-          userEmail: detailed.user?.email || `${o.userId}@company.com`,
-          departmentName: detailed.department?.name || o.departmentId,
-        } as unknown as Order;
+          ...(o as unknown as Order),
+          notes: o.notes ?? null,
+          items: enrichedItems,
+          userName: detailed?.user?.name || detailed?.user?.email || o.userId,
+          userEmail: detailed?.user?.email ?? null,
+          departmentName: detailed?.department?.name || o.departmentId,
+        };
       });
     }
 
-    const conditions: any[] = [eq(schema.orders.status, "PENDING_APPROVAL")];
+    const conditions: SQL[] = [eq(schema.orders.status, "PENDING_APPROVAL")];
     if (departmentId) {
       const validDeptId = normalizeDepartmentUuid(departmentId);
       conditions.push(eq(schema.orders.departmentId, validDeptId));
     }
 
-    const rows = await db
-      .select()
-      .from(schema.orders)
-      .where(and(...conditions))
-      .orderBy(desc(schema.orders.createdAt))
-      .limit(options?.limit ?? 50)
-      .offset(options?.offset ?? 0);
-
-    return rows;
+    return await this.listEnrichedOrdersLive(
+      and(...conditions),
+      options?.limit ?? 50,
+      options?.offset ?? 0
+    );
   }
 
   async listDepartmentOrders(
     departmentId?: string,
     options?: { status?: Order["status"]; limit?: number; offset?: number }
-  ): Promise<Order[]> {
+  ): Promise<EnrichedOrder[]> {
     if (isDatabaseMocked()) {
       const orders = mockDataStore.getOrders({
         departmentId,
@@ -218,18 +409,23 @@ export class OrderRepository implements IOrderRepository {
       });
       return orders.map((o) => {
         const detailed = mockDataStore.getOrderById(o.id);
-        if (!detailed) return o as unknown as Order;
+        const enrichedItems: EnrichedOrderItem[] = (detailed?.items ?? []).map((it) => ({
+          ...it,
+          productName: it.product?.name || it.productId,
+          product: it.product as unknown as Product | undefined,
+        }));
         return {
-          ...o,
-          items: detailed.items,
-          userName: detailed.user?.name || o.userId,
-          userEmail: detailed.user?.email || `${o.userId}@company.com`,
-          departmentName: detailed.department?.name || o.departmentId,
-        } as unknown as Order;
+          ...(o as unknown as Order),
+          notes: o.notes ?? null,
+          items: enrichedItems,
+          userName: detailed?.user?.name || detailed?.user?.email || o.userId,
+          userEmail: detailed?.user?.email ?? null,
+          departmentName: detailed?.department?.name || o.departmentId,
+        };
       });
     }
 
-    const conditions: any[] = [];
+    const conditions: SQL[] = [];
     if (departmentId) {
       const validDeptId = normalizeDepartmentUuid(departmentId);
       conditions.push(eq(schema.orders.departmentId, validDeptId));
@@ -238,20 +434,12 @@ export class OrderRepository implements IOrderRepository {
       conditions.push(eq(schema.orders.status, options.status));
     }
 
-    const query = db.select().from(schema.orders);
-    const rows =
-      conditions.length > 0
-        ? await query
-            .where(and(...conditions))
-            .orderBy(desc(schema.orders.createdAt))
-            .limit(options?.limit ?? 100)
-            .offset(options?.offset ?? 0)
-        : await query
-            .orderBy(desc(schema.orders.createdAt))
-            .limit(options?.limit ?? 100)
-            .offset(options?.offset ?? 0);
-
-    return rows;
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    return await this.listEnrichedOrdersLive(
+      whereClause,
+      options?.limit ?? 100,
+      options?.offset ?? 0
+    );
   }
 
   async updateStatus(

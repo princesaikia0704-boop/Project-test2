@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { withApiReliability, createErrorResponse } from "@/lib/http/api-handler";
 import { loginSchema } from "@/lib/validators/auth.schema";
 import { verifyPassword } from "@/lib/auth/password";
@@ -67,13 +67,14 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     const isMatch = await verifyPassword(password, user?.passwordHash ?? null);
     if (!user || !isMatch) {
       if (user) {
-        const attempts = (user.failedLoginAttempts ?? 0) + 1;
+        const freshUser = mockDataStore.findUserById(user.id) ?? user;
+        const attempts = (freshUser.failedLoginAttempts ?? 0) + 1;
         mockDataStore.updateUserAuth(user.id, {
           failedLoginAttempts: attempts,
           lockedUntil:
             attempts >= MAX_FAILED_ATTEMPTS
               ? new Date(now.getTime() + LOCKOUT_DURATION_MS)
-              : null,
+              : freshUser.lockedUntil ?? null,
         });
       }
       logSecurityEvent({
@@ -177,15 +178,12 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     const isMatch = await verifyPassword(password, user?.passwordHash ?? null);
     if (!user || !isMatch) {
       if (user) {
-        const nextAttempts = (user.failedLoginAttempts ?? 0) + 1;
+        const lockUntilDate = new Date(now.getTime() + LOCKOUT_DURATION_MS);
         await db
           .update(schema.users)
           .set({
-            failedLoginAttempts: nextAttempts,
-            lockedUntil:
-              nextAttempts >= MAX_FAILED_ATTEMPTS
-                ? new Date(now.getTime() + LOCKOUT_DURATION_MS)
-                : null,
+            failedLoginAttempts: sql`${schema.users.failedLoginAttempts} + 1`,
+            lockedUntil: sql`CASE WHEN ${schema.users.failedLoginAttempts} + 1 >= ${MAX_FAILED_ATTEMPTS} THEN ${lockUntilDate.toISOString()}::timestamptz ELSE ${schema.users.lockedUntil} END`,
             updatedAt: now,
           })
           .where(eq(schema.users.id, user.id));

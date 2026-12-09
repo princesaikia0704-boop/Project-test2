@@ -10,14 +10,13 @@
 import { neon, neonConfig, Pool } from "@neondatabase/serverless";
 import { drizzle as drizzleHttp, NeonHttpDatabase } from "drizzle-orm/neon-http";
 import { drizzle as drizzleServerless, NeonDatabase } from "drizzle-orm/neon-serverless";
+import ws from "ws";
 import * as schema from "./schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { getMockDrizzleClient, mockDataStore } from "@/lib/mock/mock-store";
 
 // Ensure WebSocket constructor is available in Node.js server environments
-if (typeof WebSocket !== "undefined") {
-  neonConfig.webSocketConstructor = WebSocket;
-}
+neonConfig.webSocketConstructor = typeof WebSocket !== "undefined" ? WebSocket : ws;
 
 // Global type declarations for Next.js Fast Refresh singleton preservation
 declare global {
@@ -98,16 +97,20 @@ function initializeDatabase() {
 
   // WebSocket Pooler Driver: Multi-statement interactive ACID transactions
   if (!globalThis._drizzleTxDb) {
-    const pool =
-      globalThis._neonPool ??
-      new Pool({
+    let pool = globalThis._neonPool;
+    if (!pool) {
+      pool = new Pool({
         connectionString,
         max: process.env.NODE_ENV === "production" ? 10 : 5,
         connectionTimeoutMillis: 5000,
         idleTimeoutMillis: 30000,
         ...(isLocalhost ? {} : { ssl: { rejectUnauthorized: true } }),
       });
-    globalThis._neonPool = pool;
+      pool.on("error", (err) => {
+        console.error("Neon pool error:", err);
+      });
+      globalThis._neonPool = pool;
+    }
     globalThis._drizzleTxDb = drizzleServerless(pool, { schema });
   }
 

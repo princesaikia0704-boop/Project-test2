@@ -10,7 +10,6 @@ import {
   User as UserIcon,
   LogIn,
   UserPlus,
-  Check,
   X,
   Users,
 } from "lucide-react";
@@ -48,6 +47,12 @@ function getInitials(name: string): string {
       .map((part) => part[0]?.toUpperCase() || "")
       .join("") || "U"
   );
+}
+
+function notifyAuthSessionChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("auth-session-changed"));
+  }
 }
 
 export function PersonaSwitcher({ variant = "light", collapsed = false }: PersonaSwitcherProps) {
@@ -101,6 +106,7 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
         body: JSON.stringify(clearAll ? { all: true } : {}),
       });
     } finally {
+      notifyAuthSessionChanged();
       window.location.assign("/login");
     }
   };
@@ -118,6 +124,7 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
         const data = await res.json().catch(() => ({}));
         const role = data?.user?.role || account.role;
         setIsOpen(false);
+        notifyAuthSessionChanged();
         window.location.assign(role === "ADMIN" || role === "MANAGER" ? "/admin" : "/");
       } else {
         setSavedAccounts((prev) => prev.filter((a) => a.id !== account.id));
@@ -139,6 +146,7 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
       });
       if (res.ok) {
         setSavedAccounts((prev) => prev.filter((a) => a.id !== accountId));
+        notifyAuthSessionChanged();
       }
     } finally {
       setIsBusy(false);

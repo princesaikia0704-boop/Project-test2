@@ -3,6 +3,9 @@ import { z } from "zod";
 import { withApiReliability, createErrorResponse, getRequestAuth } from "@/lib/http/api-handler";
 import { orderRepo } from "@/repositories/order.repo";
 import { orderStatusSchema, safeIdentifierSchema } from "@/lib/validators/order.schema";
+import { isUuid } from "@/lib/utils";
+import { isDatabaseMocked } from "@/lib/mock/utils";
+import { extractPgErrorCode } from "@/lib/auth/db-auth-utils";
 
 const adminOrdersQuerySchema = z.object({
   status: orderStatusSchema.optional(),
@@ -30,23 +33,58 @@ export const GET = withApiReliability(
       );
     }
 
+    if (
+      !isDatabaseMocked() &&
+      parsed.data.departmentId &&
+      !isUuid(parsed.data.departmentId)
+    ) {
+      return createErrorResponse(
+        "ValidationError",
+        "Valid department UUID is required",
+        400
+      );
+    }
+
     // Managers are strictly locked to their authenticated departmentId.
     const deptFilter =
       authUser.role === "ADMIN" ? parsed.data.departmentId : authUser.departmentId;
 
-    const orders = await orderRepo.listDepartmentOrders(deptFilter, {
-      status: parsed.data.status,
-    });
+    if (!isDatabaseMocked() && deptFilter && !isUuid(deptFilter)) {
+      return createErrorResponse(
+        "ValidationError",
+        "Valid department UUID is required",
+        400
+      );
+    }
 
-    return NextResponse.json(
-      {
-        success: true,
-        count: orders.length,
-        departmentId: deptFilter || "ALL",
-        orders,
-      },
-      { status: 200 }
-    );
+    try {
+      const orders = await orderRepo.listDepartmentOrders(deptFilter, {
+        status: parsed.data.status,
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          count: orders.length,
+          departmentId: deptFilter || "ALL",
+          orders,
+        },
+        { status: 200 }
+      );
+    } catch (err: unknown) {
+      const pgCode = extractPgErrorCode(err);
+      if (pgCode === "22P02" || pgCode === "23503" || pgCode === "23505") {
+        return createErrorResponse(
+          "ValidationError",
+          "Invalid order query identifier or constraint reference",
+          400
+        );
+      }
+      if (err instanceof Error && err.message.includes("Invalid department identifier")) {
+        return createErrorResponse("ValidationError", err.message, 400);
+      }
+      throw err;
+    }
   },
   { allowedRoles: ["MANAGER", "ADMIN"] }
 );

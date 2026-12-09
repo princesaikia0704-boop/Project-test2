@@ -21,6 +21,7 @@ import { useCsvUpload } from "@/hooks/useCsvUpload";
 // ── Props ────────────────────────────────────────────────────────────────────
 export interface CsvUploaderProps {
   onUploadComplete: () => void;
+  enabled?: boolean;
 }
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -34,7 +35,11 @@ const ACCEPTED_MIME_TYPES = [
 ];
 
 // ── Component ────────────────────────────────────────────────────────────────
-export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) => {
+export const CsvUploader: React.FC<CsvUploaderProps> = ({
+  onUploadComplete,
+  enabled = false,
+}) => {
+  const isDisabled = !enabled;
   const {
     status,
     progress,
@@ -71,6 +76,7 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
   // ── File Selection Handler ───────────────────────────────────────────────
   const handleFileSelect = useCallback(
     (file: File) => {
+      if (isDisabled) return;
       setErrorMessage("");
       setStatus("validating");
       setProgress(0);
@@ -86,15 +92,19 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
       setSelectedFile(file);
       setStatus("idle");
     },
-    [validateFile]
+    [isDisabled, validateFile, setErrorMessage, setStatus, setProgress]
   );
 
   // ── Drag & Drop Handlers ─────────────────────────────────────────────────
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(true);
-  }, []);
+  const handleDragOver = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isDisabled) return;
+      setIsDragOver(true);
+    },
+    [isDisabled]
+  );
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -107,28 +117,30 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
       e.preventDefault();
       e.stopPropagation();
       setIsDragOver(false);
+      if (isDisabled) return;
 
       const files = e.dataTransfer.files;
       if (files.length > 0) {
         handleFileSelect(files[0]);
       }
     },
-    [handleFileSelect]
+    [isDisabled, handleFileSelect]
   );
 
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (isDisabled) return;
       const files = e.target.files;
       if (files && files.length > 0) {
         handleFileSelect(files[0]);
       }
     },
-    [handleFileSelect]
+    [isDisabled, handleFileSelect]
   );
 
   // ── Upload Flow ──────────────────────────────────────────────────────────
   const handleUpload = async () => {
-    if (!selectedFile) return;
+    if (isDisabled || !selectedFile) return;
     await uploadCsv(selectedFile);
   };
 
@@ -145,21 +157,41 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <div data-testid="csv-uploader" className="w-full space-y-4">
+      {isDisabled && (
+        <div
+          data-testid="csv-uploader-v1-disabled"
+          className="flex items-start gap-3 px-4 py-3 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200"
+        >
+          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-semibold">CSV Bulk Import Unavailable in v1</p>
+            <p className="text-xs opacity-90 mt-0.5">
+              Bulk CSV catalog imports are disabled in this release. Please create or edit products individually in Catalog Management.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Drag & Drop Zone */}
       {(status === "idle" || status === "validating" || status === "error") && (
         <div
           data-testid="csv-uploader-dropzone"
+          aria-disabled={isDisabled}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => {
+            if (!isDisabled) fileInputRef.current?.click();
+          }}
           className={cn(
-            "relative flex flex-col items-center justify-center gap-3 px-6 py-10 border-2 border-dashed rounded-xl cursor-pointer transition-all duration-200",
-            isDragOver
-              ? "border-blue-400 dark:border-blue-500 bg-blue-50/50 dark:bg-blue-950/30"
-              : selectedFile
-                ? "border-emerald-300 dark:border-emerald-700 bg-emerald-50/30 dark:bg-emerald-950/30"
-                : "border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 hover:border-slate-400 dark:hover:border-slate-600 hover:bg-slate-100/50 dark:hover:bg-slate-800"
+            "relative flex flex-col items-center justify-center gap-3 px-6 py-10 border-2 border-dashed rounded-xl transition-all duration-200",
+            isDisabled
+              ? "border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/40 opacity-60 cursor-not-allowed"
+              : isDragOver
+                ? "cursor-pointer border-blue-400 dark:border-blue-500 bg-blue-50/50 dark:bg-blue-950/30"
+                : selectedFile
+                  ? "cursor-pointer border-emerald-300 dark:border-emerald-700 bg-emerald-50/30 dark:bg-emerald-950/30"
+                  : "cursor-pointer border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 hover:border-slate-400 dark:hover:border-slate-600 hover:bg-slate-100/50 dark:hover:bg-slate-800"
           )}
         >
           {selectedFile ? (
@@ -177,13 +209,19 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
               <Upload
                 className={cn(
                   "w-10 h-10 transition-colors",
-                  isDragOver ? "text-blue-500 dark:text-blue-400" : "text-slate-400 dark:text-slate-500"
+                  isDragOver && !isDisabled ? "text-blue-500 dark:text-blue-400" : "text-slate-400 dark:text-slate-500"
                 )}
               />
               <div className="text-center">
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                  <span className="text-blue-600 dark:text-blue-400 font-semibold">Click to browse</span> or drag and
-                  drop
+                  {isDisabled ? (
+                    "CSV upload disabled in v1"
+                  ) : (
+                    <>
+                      <span className="text-blue-600 dark:text-blue-400 font-semibold">Click to browse</span> or drag and
+                      drop
+                    </>
+                  )}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">CSV files only, up to 10MB</p>
               </div>
@@ -195,6 +233,7 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
             data-testid="csv-uploader-input"
             type="file"
             accept={ACCEPTED_FILE_TYPES}
+            disabled={isDisabled}
             onChange={handleInputChange}
             className="hidden"
             aria-label="Upload CSV file"
@@ -261,12 +300,13 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({ onUploadComplete }) =>
 
       {/* Action Buttons */}
       <div className="flex items-center gap-3">
-        {selectedFile && (status === "idle" || status === "error") && (
+        {selectedFile && !isDisabled && (status === "idle" || status === "error") && (
           <button
             data-testid="csv-uploader-upload-btn"
             type="button"
+            disabled={isDisabled}
             onClick={handleUpload}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-ui-accent-ink bg-ui-accent hover:bg-ui-accent-hover active:scale-95 transition-all shadow-sm"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-ui-accent-ink bg-ui-accent hover:bg-ui-accent-hover active:scale-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Upload className="w-4 h-4" />
             Upload & Import

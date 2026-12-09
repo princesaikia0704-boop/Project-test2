@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { formatCurrency } from "@/lib/utils";
 import {
@@ -11,11 +11,9 @@ import {
   RefreshCw,
   TrendingUp,
   ArrowRight,
-  Loader2,
   BarChart3,
   Download,
   AlertCircle,
-  CheckCircle2,
 } from "lucide-react";
 
 interface KpiData {

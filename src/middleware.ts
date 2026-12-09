@@ -71,7 +71,6 @@ function createJsonErrorResponse(
 
 function isPublicPath(pathname: string): boolean {
   return (
-    pathname === "/" ||
     pathname === "/api/health" ||
     pathname === "/api/products" ||
     pathname.startsWith("/api/products/") ||
@@ -222,7 +221,10 @@ async function handleCoreMiddleware(
       );
     }
     const loginUrl = new URL("/login", req.url);
-    loginUrl.searchParams.set("redirect_url", pathname);
+    loginUrl.searchParams.set(
+      "redirect",
+      req.nextUrl.search ? `${pathname}${req.nextUrl.search}` : pathname
+    );
     const redirectResponse = NextResponse.redirect(loginUrl);
     applyRateLimitHeaders(redirectResponse.headers, rateLimit);
     applySecurityHeaders(redirectResponse.headers);

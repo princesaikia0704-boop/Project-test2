@@ -3,6 +3,30 @@ import { withApiReliability, createErrorResponse, getRequestAuth } from "@/lib/h
 import { categoryRepo } from "@/repositories/category.repo";
 import { categorySchema, updateCategorySchema } from "@/lib/validators/store-config.schema";
 import { auditRepo } from "@/repositories/audit.repo";
+import { isDatabaseMocked } from "@/lib/mock/utils";
+import { isUuid } from "@/lib/utils";
+
+function getPgErrorCode(err: unknown): string | undefined {
+  if (!err || typeof err !== "object") return undefined;
+  const e = err as { code?: unknown; cause?: { code?: unknown } };
+  if (typeof e.code === "string") return e.code;
+  if (e.cause && typeof e.cause.code === "string") return e.cause.code;
+  return undefined;
+}
+
+function mapCategoryPgError(err: unknown): NextResponse | null {
+  const code = getPgErrorCode(err);
+  if (code === "22P02") {
+    return createErrorResponse("ValidationError", "Invalid category identifier format", 400);
+  }
+  if (code === "23503") {
+    return createErrorResponse("InvalidReference", "Referenced parent category does not exist", 400);
+  }
+  if (code === "23505") {
+    return createErrorResponse("DuplicateError", "A category with this slug already exists", 400);
+  }
+  return null;
+}
 
 export const GET = withApiReliability(
   async () => {
@@ -47,6 +71,14 @@ export const POST = withApiReliability(
 
     const { name: cleanName, slug: cleanSlug, parentId, isActive, sortOrder } = parsed.data;
 
+    if (!isDatabaseMocked() && parentId && !isUuid(parentId)) {
+      return createErrorResponse(
+        "ValidationError",
+        "Valid parent category UUID is required",
+        400
+      );
+    }
+
     const existingCategories = await categoryRepo.listCategories();
     const slugConflict = existingCategories.some(
       (c) => c.slug.toLowerCase() === cleanSlug.toLowerCase()
@@ -60,13 +92,20 @@ export const POST = withApiReliability(
       );
     }
 
-    const category = await categoryRepo.createCategory({
-      name: cleanName,
-      slug: cleanSlug,
-      parentId: parentId || null,
-      isActive,
-      sortOrder,
-    });
+    let category;
+    try {
+      category = await categoryRepo.createCategory({
+        name: cleanName,
+        slug: cleanSlug,
+        parentId: parentId || null,
+        isActive,
+        sortOrder,
+      });
+    } catch (err: unknown) {
+      const pgErrRes = mapCategoryPgError(err);
+      if (pgErrRes) return pgErrRes;
+      throw err;
+    }
 
     try {
       await auditRepo.record({
@@ -121,6 +160,23 @@ export const PATCH = withApiReliability(
 
     const { id, name, slug, parentId, isActive, sortOrder } = parsed.data;
 
+    if (!isDatabaseMocked()) {
+      if (!isUuid(id)) {
+        return createErrorResponse(
+          "ValidationError",
+          "Valid category UUID is required",
+          400
+        );
+      }
+      if (parentId && !isUuid(parentId)) {
+        return createErrorResponse(
+          "ValidationError",
+          "Valid parent category UUID is required",
+          400
+        );
+      }
+    }
+
     if (parentId && parentId === id) {
       return createErrorResponse(
         "ValidationError",
@@ -170,14 +226,17 @@ export const PATCH = withApiReliability(
         },
         { status: 200 }
       );
-    } catch (err: any) {
-      if (err.message && err.message.includes("not found")) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.toLowerCase().includes("not found")) {
         return createErrorResponse(
           "CategoryNotFound",
           `Category with ID '${id}' not found`,
           404
         );
       }
+      const pgErrRes = mapCategoryPgError(err);
+      if (pgErrRes) return pgErrRes;
       throw err;
     }
   },

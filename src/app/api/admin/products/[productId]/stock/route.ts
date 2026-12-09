@@ -4,11 +4,21 @@ import { adjustProductStock } from "@/services/inventory.service";
 import { DomainError } from "@/services/order.service";
 import { stockAdjustSchema } from "@/lib/validators/product.schema";
 import { safeIdentifierSchema } from "@/lib/validators/order.schema";
+import { isDatabaseMocked } from "@/lib/mock/utils";
+import { isUuid } from "@/lib/utils";
+
+function getPgErrorCode(err: unknown): string | undefined {
+  if (!err || typeof err !== "object") return undefined;
+  const e = err as { code?: unknown; cause?: { code?: unknown } };
+  if (typeof e.code === "string") return e.code;
+  if (e.cause && typeof e.cause.code === "string") return e.cause.code;
+  return undefined;
+}
 
 export const POST = withApiReliability(
   async (
     req: NextRequest,
-    context?: { params: Promise<{ productId: string }> | { productId: string } }
+    context?: { params: Promise<{ productId: string }> }
   ) => {
     const authUser = await getRequestAuth(req);
     if (!authUser) {
@@ -21,6 +31,10 @@ export const POST = withApiReliability(
       return createErrorResponse("InvalidProductId", "Valid product ID is required", 400);
     }
     const productId = productIdCheck.data;
+
+    if (!isDatabaseMocked() && !isUuid(productId)) {
+      return createErrorResponse("InvalidProductId", "Valid product UUID is required", 400);
+    }
 
     let rawBody: unknown;
     try {
@@ -62,9 +76,23 @@ export const POST = withApiReliability(
         },
         { status: 200 }
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof DomainError) {
         return createErrorResponse(err.name, err.message, err.statusCode);
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes("INSUFFICIENT_STOCK")) {
+        return createErrorResponse("NegativeStockError", "Stock quantity cannot be less than 0", 400);
+      }
+      const pgCode = getPgErrorCode(err);
+      if (pgCode === "22P02") {
+        return createErrorResponse("InvalidProductId", "Valid product UUID is required", 400);
+      }
+      if (pgCode === "23503") {
+        return createErrorResponse("InvalidReference", "Referenced entity does not exist", 400);
+      }
+      if (pgCode === "23505") {
+        return createErrorResponse("DuplicateError", "Duplicate constraint violation", 400);
       }
       throw err;
     }

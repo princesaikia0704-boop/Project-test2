@@ -14,9 +14,16 @@ export interface QStashPublishOptions {
   delay?: number;
 }
 
+export interface QStashRawPublishOptions {
+  url: string;
+  body?: BodyInit;
+  headers?: Record<string, string>;
+  delay?: number;
+}
+
 export interface IQStashClient {
   publishJSON(opts: QStashPublishOptions): Promise<{ messageId: string }>;
-  publish(opts: QStashPublishOptions): Promise<{ messageId: string }>;
+  publish(opts: QStashRawPublishOptions): Promise<{ messageId: string }>;
 }
 
 export class MockQStashClient implements IQStashClient {
@@ -24,7 +31,7 @@ export class MockQStashClient implements IQStashClient {
     return { messageId: `msg_mock_${Date.now()}_${Math.random().toString(36).substring(7)}` };
   }
 
-  async publish(opts: QStashPublishOptions): Promise<{ messageId: string }> {
+  async publish(opts: QStashRawPublishOptions): Promise<{ messageId: string }> {
     return this.publishJSON(opts);
   }
 }

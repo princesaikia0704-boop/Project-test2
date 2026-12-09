@@ -6,7 +6,6 @@ import { SafeImage } from "@/components/ui/SafeImage";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
 import { useStoreConfig } from "@/hooks/useStoreConfig";
-import { BudgetMeter } from "@/components/storefront/BudgetMeter";
 import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import {
@@ -22,14 +21,13 @@ import {
 export default function CartPage() {
   const router = useRouter();
   const { items, updateQuantity, removeFromCart, clearCart, cartTotalCents } = useCart();
-  const { autoApproveLimitCents, budgets } = useStoreConfig();
+  const { autoApproveLimitCents } = useStoreConfig();
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const hasThreshold = typeof autoApproveLimitCents === "number" && autoApproveLimitCents >= 0;
   const isAutoApproved = hasThreshold ? cartTotalCents < autoApproveLimitCents : null;
-  const activeBudget = budgets.length > 0 ? budgets[0] : undefined;
 
   const handleCheckout = async () => {
     if (items.length === 0 || isSubmitting) return;
@@ -188,14 +186,6 @@ export default function CartPage() {
 
         {/* Right Column: Submit */}
         <div className="space-y-4">
-          {activeBudget && (
-            <BudgetMeter
-              totalCents={activeBudget.totalCents}
-              remainingCents={activeBudget.remainingCents}
-              cartTotalCents={cartTotalCents}
-            />
-          )}
-
           <div className="bg-ui-card rounded-xl border border-ui-border p-5 shadow-sm space-y-4">
             <h3 className="font-bold text-sm text-ui-ink border-b border-ui-divider pb-2">
               Order Summary

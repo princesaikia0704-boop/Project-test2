@@ -25,17 +25,6 @@ export interface UserSeed {
   updatedAt: Date;
 }
 
-export interface DepartmentBudgetSeed {
-  id: string;
-  departmentId: string;
-  totalCents: number;
-  remainingCents: number;
-  periodStart: Date;
-  periodEnd: Date;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
 export interface CategorySeed {
   id: string;
   name: string;
@@ -119,49 +108,6 @@ export const SEED_DEPARTMENTS: DepartmentSeed[] = [
     code: "OPS",
     createdAt: THIRTY_DAYS_AGO,
     updatedAt: THIRTY_DAYS_AGO,
-  },
-];
-
-export const SEED_BUDGETS: DepartmentBudgetSeed[] = [
-  {
-    id: "20000000-0000-0000-0000-000000000001",
-    departmentId: "10000000-0000-0000-0000-000000000001", // Engineering
-    totalCents: 1000000, // $10,000.00
-    remainingCents: 745000, // $7,450.00
-    periodStart: THIRTY_DAYS_AGO,
-    periodEnd: SIXTY_DAYS_AHEAD,
-    createdAt: THIRTY_DAYS_AGO,
-    updatedAt: NOW,
-  },
-  {
-    id: "20000000-0000-0000-0000-000000000002",
-    departmentId: "10000000-0000-0000-0000-000000000002", // Sales
-    totalCents: 800000, // $8,000.00
-    remainingCents: 420000, // $4,200.00
-    periodStart: THIRTY_DAYS_AGO,
-    periodEnd: SIXTY_DAYS_AHEAD,
-    createdAt: THIRTY_DAYS_AGO,
-    updatedAt: NOW,
-  },
-  {
-    id: "20000000-0000-0000-0000-000000000003",
-    departmentId: "10000000-0000-0000-0000-000000000003", // Marketing
-    totalCents: 600000, // $6,000.00
-    remainingCents: 180000, // $1,800.00
-    periodStart: THIRTY_DAYS_AGO,
-    periodEnd: SIXTY_DAYS_AHEAD,
-    createdAt: THIRTY_DAYS_AGO,
-    updatedAt: NOW,
-  },
-  {
-    id: "20000000-0000-0000-0000-000000000004",
-    departmentId: "10000000-0000-0000-0000-000000000004", // HR
-    totalCents: 400000, // $4,000.00
-    remainingCents: 315000, // $3,150.00
-    periodStart: THIRTY_DAYS_AGO,
-    periodEnd: SIXTY_DAYS_AHEAD,
-    createdAt: THIRTY_DAYS_AGO,
-    updatedAt: NOW,
   },
 ];
 
@@ -595,18 +541,6 @@ export const SEED_AUDIT_LOGS: AuditLogSeed[] = [
     createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
   },
   {
-    id: "60000000-0000-0000-0000-000000000002",
-    adminUserId: "30000000-0000-0000-0000-000000000003", // David Vance (Admin)
-    action: "CONFIG_UPDATE",
-    entityType: "DEPARTMENT_BUDGET",
-    entityId: "20000000-0000-0000-0000-000000000001", // Engineering Budget
-    oldValue: JSON.stringify({ totalCents: 800000, remainingCents: 600000 }),
-    newValue: JSON.stringify({ totalCents: 1000000, remainingCents: 745000 }),
-    ipAddress: null,
-    userAgent: null,
-    createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000),
-  },
-  {
     id: "60000000-0000-0000-0000-000000000003",
     adminUserId: "30000000-0000-0000-0000-000000000003", // David Vance (Admin)
     action: "STOCK_ADJUST",
@@ -649,7 +583,7 @@ export const SEED_AUDIT_LOGS: AuditLogSeed[] = [
     entityType: "ORDER",
     entityId: "ORD-202611-1002",
     oldValue: JSON.stringify({ status: "PENDING_APPROVAL" }),
-    newValue: JSON.stringify({ status: "REJECTED", reason: "Exceeds quarterly consumable budget allocation." }),
+    newValue: JSON.stringify({ status: "REJECTED", reason: "Exceeds quarterly team consumable allocation." }),
     ipAddress: null,
     userAgent: null,
     createdAt: new Date(Date.now() - 6 * 60 * 60 * 1000),

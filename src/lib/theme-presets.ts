@@ -69,7 +69,7 @@ export const UI_THEME_PRESETS: UiThemePreset[] = [
     id: "pearl-burgundy",
     name: "Pearl Slate & Burgundy",
     subtitle: "Muted pearl gray canvas, obsidian actions & executive burgundy signals",
-    bestFor: "Approvals, Budgets & Governance",
+    bestFor: "Approvals, Workflows & Governance",
     swatches: {
       canvas: "#F3F2F6",
       card: "#FFFFFF",

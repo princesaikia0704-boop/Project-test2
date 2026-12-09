@@ -5,7 +5,6 @@
 
 import {
   SEED_DEPARTMENTS,
-  SEED_BUDGETS,
   SEED_USERS,
   SEED_CATEGORIES,
   SEED_PRODUCTS,
@@ -13,7 +12,6 @@ import {
   SEED_AUDIT_LOGS,
   DepartmentSeed,
   UserSeed,
-  DepartmentBudgetSeed,
   CategorySeed,
   ProductSeed,
   StoreSettingsSeed,
@@ -67,7 +65,6 @@ export interface PasswordResetTokenRecord {
 
 export class MockDataStore {
   public departments = new Map<string, DepartmentSeed>();
-  public departmentBudgets = new Map<string, DepartmentBudgetSeed>();
   public users = new Map<string, UserSeed>();
   public passwordResetTokens = new Map<string, PasswordResetTokenRecord>();
   public categories = new Map<string, CategorySeed>();
@@ -87,9 +84,6 @@ export class MockDataStore {
   public reset(): void {
     this.departments.clear();
     for (const d of SEED_DEPARTMENTS) this.departments.set(d.id, { ...d });
-
-    this.departmentBudgets.clear();
-    for (const b of SEED_BUDGETS) this.departmentBudgets.set(b.id, { ...b });
 
     this.users.clear();
     this.passwordResetTokens.clear();
@@ -382,7 +376,7 @@ export class MockDataStore {
   }
 
   // ---------------------------------------------------------------------------
-  // DEPARTMENTS & BUDGETS
+  // DEPARTMENTS
   // ---------------------------------------------------------------------------
 
   public getDepartments(): DepartmentSeed[] {
@@ -391,53 +385,6 @@ export class MockDataStore {
 
   public getDepartmentById(id: string): DepartmentSeed | null {
     return this.departments.get(id) ?? null;
-  }
-
-  public getDepartmentBudgets(departmentId?: string): DepartmentBudgetSeed[] {
-    const list = Array.from(this.departmentBudgets.values());
-    if (departmentId) {
-      return list.filter((b) => b.departmentId === departmentId);
-    }
-    return list;
-  }
-
-  public getActiveBudget(departmentId: string): DepartmentBudgetSeed | null {
-    const now = new Date();
-    for (const b of this.departmentBudgets.values()) {
-      if (b.departmentId === departmentId && b.periodStart <= now && b.periodEnd >= now) {
-        return { ...b };
-      }
-    }
-    return null;
-  }
-
-  public deductBudget(budgetId: string, amountCents: number): DepartmentBudgetSeed {
-    const b = this.departmentBudgets.get(budgetId);
-    if (!b) throw new Error(`Budget not found: ${budgetId}`);
-    if (b.remainingCents < amountCents) {
-      throw new Error(
-        `INSUFFICIENT_DEPARTMENT_BUDGET: Required ${amountCents} cents, only ${b.remainingCents} cents remaining.`
-      );
-    }
-    b.remainingCents -= amountCents;
-    b.updatedAt = new Date();
-    return { ...b };
-  }
-
-  public refundBudget(budgetId: string, amountCents: number): DepartmentBudgetSeed {
-    const b = this.departmentBudgets.get(budgetId);
-    if (!b) throw new Error(`Budget not found: ${budgetId}`);
-    b.remainingCents = Math.min(b.totalCents, b.remainingCents + amountCents);
-    b.updatedAt = new Date();
-    return { ...b };
-  }
-
-  public updateBudget(budgetId: string, data: Partial<DepartmentBudgetSeed>): DepartmentBudgetSeed {
-    const b = this.departmentBudgets.get(budgetId);
-    if (!b) throw new Error(`Budget not found: ${budgetId}`);
-    const updated = { ...b, ...data, updatedAt: new Date() };
-    this.departmentBudgets.set(budgetId, updated);
-    return { ...updated };
   }
 
   // ---------------------------------------------------------------------------
@@ -580,10 +527,6 @@ export class MockDataStore {
 
     // Automatic rollback if order is rejected or cancelled
     if ((status === "REJECTED" || status === "CANCELLED") && oldStatus !== "REJECTED" && oldStatus !== "CANCELLED") {
-      const budget = this.getActiveBudget(order.departmentId);
-      if (budget) {
-        this.refundBudget(budget.id, order.totalCents);
-      }
       // Restore stock for all line items
       for (const item of this.orderItems.values()) {
         if (item.orderId === orderId) {
@@ -813,7 +756,6 @@ export class MockDataStore {
   public snapshot(): string {
     return JSON.stringify({
       departments: Array.from(this.departments.entries()),
-      departmentBudgets: Array.from(this.departmentBudgets.entries()),
       users: Array.from(this.users.entries()),
       categories: Array.from(this.categories.entries()),
       products: Array.from(this.products.entries()),
@@ -827,7 +769,6 @@ export class MockDataStore {
   public restore(snapshotStr: string): void {
     const data = JSON.parse(snapshotStr);
     this.departments = new Map(data.departments);
-    this.departmentBudgets = new Map(data.departmentBudgets);
     this.users = new Map(data.users);
     this.categories = new Map(data.categories);
     this.products = new Map(data.products);
@@ -876,7 +817,6 @@ export function getMockDrizzleClient(): any {
             }
             if (prop === "categories") return mockDataStore.getCategories();
             if (prop === "departments") return mockDataStore.getDepartments();
-            if (prop === "departmentBudgets") return mockDataStore.getDepartmentBudgets();
             if (prop === "users") return mockDataStore.getUsers();
             if (prop === "orders") return mockDataStore.getOrders(options);
             if (prop === "orderItems") return Array.from(mockDataStore.orderItems.values());
@@ -888,10 +828,6 @@ export function getMockDrizzleClient(): any {
             if (prop === "storeSettings") return mockDataStore.getStoreSettings();
             if (prop === "products") {
               const res = Array.from(mockDataStore.products.values());
-              return res[0] ?? null;
-            }
-            if (prop === "departmentBudgets") {
-              const res = Array.from(mockDataStore.departmentBudgets.values());
               return res[0] ?? null;
             }
             if (prop === "users") {
@@ -935,8 +871,6 @@ export function getMockDrizzleClient(): any {
           if (table === "products") return resolve(Array.from(mockDataStore.products.values()));
           if (table === "categories") return resolve(mockDataStore.getCategories());
           if (table === "departments") return resolve(mockDataStore.getDepartments());
-          if (table === "department_budgets" || table === "departmentBudgets")
-            return resolve(mockDataStore.getDepartmentBudgets());
           if (table === "users") return resolve(mockDataStore.getUsers());
           if (table === "orders") return resolve(mockDataStore.getOrders());
           if (table === "order_items" || table === "orderItems")

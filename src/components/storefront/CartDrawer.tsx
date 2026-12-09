@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
 import { useCheckout } from "@/hooks/useCheckout";
 import { useStoreConfig } from "@/hooks/useStoreConfig";
-import { BudgetMeter } from "@/components/storefront/BudgetMeter";
 import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import {
@@ -26,17 +25,12 @@ import {
 export interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  departmentBudget?: {
-    totalCents: number;
-    remainingCents: number;
-  };
   autoApproveLimitCents?: number;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   onClose,
-  departmentBudget,
   autoApproveLimitCents,
 }) => {
   const router = useRouter();
@@ -52,14 +46,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const effectiveBudget =
-    departmentBudget ?? (liveConfig.budgets.length > 0 ? liveConfig.budgets[0] : undefined);
   const effectiveThreshold =
     autoApproveLimitCents ?? liveConfig.autoApproveLimitCents;
   const hasThreshold = typeof effectiveThreshold === "number" && effectiveThreshold >= 0;
-  const isOverBudget = effectiveBudget
-    ? cartTotalCents > effectiveBudget.remainingCents
-    : false;
   const isAutoApproved = hasThreshold ? cartTotalCents < effectiveThreshold : null;
 
   const handleCheckout = async () => {
@@ -114,13 +103,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
           ) : (
             <>
-              {effectiveBudget && (
-                <BudgetMeter
-                  totalCents={effectiveBudget.totalCents}
-                  remainingCents={effectiveBudget.remainingCents}
-                  cartTotalCents={cartTotalCents}
-                />
-              )}
 
               {/* Line Items List */}
               <div className="space-y-3">
@@ -252,9 +234,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 type="button"
                 data-testid="checkout-submit-btn"
                 onClick={handleCheckout}
-                disabled={isSubmitting || isOverBudget}
+                disabled={isSubmitting}
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-bold transition-all ${
-                  isSubmitting || isOverBudget
+                  isSubmitting
                     ? "bg-ui-subtle border border-ui-border cursor-not-allowed text-ui-muted"
                     : "bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink active:scale-95 shadow"
                 }`}

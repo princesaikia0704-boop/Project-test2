@@ -18,7 +18,6 @@ import {
   SEED_DEPARTMENTS,
   SEED_CATEGORIES,
   SEED_PRODUCTS,
-  SEED_BUDGETS,
   SEED_USERS,
   SEED_STORE_SETTINGS,
   SEED_AUDIT_LOGS,
@@ -100,16 +99,7 @@ async function seed() {
     }
   }
 
-  // 4. Budgets
-  for (const b of SEED_BUDGETS) {
-    const existing = await db.select().from(schema.departmentBudgets).where(eq(schema.departmentBudgets.id, b.id));
-    if (existing.length === 0) {
-      await db.insert(schema.departmentBudgets).values({ id: b.id, departmentId: b.departmentId, totalCents: b.totalCents, remainingCents: b.remainingCents, periodStart: b.periodStart, periodEnd: b.periodEnd });
-      console.log(`  ✅ Budget for dept: ${b.departmentId}`);
-    }
-  }
-
-  // 5. Users
+  // 4. Users
   for (const u of SEED_USERS) {
     const existing = await db.select().from(schema.users).where(eq(schema.users.id, u.id));
     if (existing.length === 0) {

@@ -9,7 +9,6 @@ import { txDb, schema, mockDataStore } from "@/lib/db";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { productRepo } from "@/repositories/product.repo";
 import { orderRepo } from "@/repositories/order.repo";
-import { budgetRepo } from "@/repositories/budget.repo";
 import { configRepo } from "@/repositories/config.repo";
 import { auditRepo } from "@/repositories/audit.repo";
 import { normalizeDepartmentUuid, normalizeUserUuid } from "@/lib/utils";
@@ -38,16 +37,15 @@ export interface CreateOrderResult {
   orderId: string;
   status: "PENDING_APPROVAL" | "APPROVED";
   totalCents: number;
-  remainingBudgetCents: number;
   itemsCount: number;
 }
 
 /**
  * Atomically creates an order with ACID guarantees, sorted row locks (preventing deadlocks),
- * dynamic auto-approval threshold checks, and department budget verification.
+ * and dynamic auto-approval threshold checks.
  *
  * @param input - Order creation payload including user, department, items, and optional idempotency key
- * @returns Details of created order (id, status, total, remaining budget, items count)
+ * @returns Details of created order (id, status, total, items count)
  * @throws {DomainError} If payload is invalid, items empty, product not found, or stock insufficient
  */
 export async function createOrderWithACID(input: CreateOrderInput): Promise<CreateOrderResult> {
@@ -85,10 +83,7 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
       const deptUuid = normalizeDepartmentUuid(input.departmentId);
       const userUuid = normalizeUserUuid(input.userId);
 
-      // 3.1 Department Budget (Strict department isolation — no cross-dept fallback)
-      const budget = mockDataStore.getActiveBudget(deptUuid);
-
-      // 3.2 Verify Products & Inventory
+      // 3.1 Verify Products & Inventory
       for (const [pId, totalQty] of aggregatedQuantities.entries()) {
         const prod = mockDataStore.getProductById(pId);
         if (!prod) {
@@ -118,21 +113,6 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
           unitPriceCents: prod.priceCents,
         });
       }
-
-      // 3.3 Budget Enforcement & Atomic Deduction
-      if (!budget) {
-        throw new DomainError("BudgetNotFound", "No active department budget found", 400);
-      }
-      if (budget.remainingCents < calculatedTotalCents) {
-        throw new DomainError(
-          "InsufficientBudget",
-          `Department budget exceeded. Remaining: ₹${(budget.remainingCents / 100).toFixed(2)}, required: ₹${(calculatedTotalCents / 100).toFixed(2)}`,
-          422
-        );
-      }
-
-      const updatedBudget = mockDataStore.deductBudget(budget.id, calculatedTotalCents);
-      const remainingBudgetCents = updatedBudget.remainingCents;
 
       // Decrease available stock count in the database by ordered quantity
       for (const item of sortedItems) {
@@ -171,7 +151,6 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
         orderId: created.order.id,
         status,
         totalCents: calculatedTotalCents,
-        remainingBudgetCents,
         itemsCount: created.items.length,
       };
     });
@@ -185,22 +164,7 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
       await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
       await tx.execute(sql`SET LOCAL statement_timeout = '5s';`);
 
-      // 1. Lock Department Budget strictly for the authenticated user's department
-      const now = new Date();
-      const [budget] = await tx
-        .select()
-        .from(schema.departmentBudgets)
-        .where(
-          sql`${schema.departmentBudgets.departmentId} = ${deptUuid} AND ${schema.departmentBudgets.periodStart} <= ${now} AND ${schema.departmentBudgets.periodEnd} >= ${now}`
-        )
-        .for("update")
-        .limit(1);
-
-      if (!budget) {
-        throw new DomainError("BudgetNotFound", "No active department budget found", 400);
-      }
-
-      // 2. Lock Products in Ascending ID Order
+      // 1. Lock Products in Ascending ID Order
       const lockedProducts = await productRepo.batchFindByIds(productIds, true, tx);
       const productMap = new Map(lockedProducts.map((p) => [p.id, p]));
 
@@ -235,22 +199,6 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
           totalPriceCents: lineTotal,
         });
       }
-
-      // 4. Budget Enforcement & Atomic Deductions
-      if (budget.remainingCents < calculatedTotalCents) {
-        throw new DomainError(
-          "InsufficientBudget",
-          `Department budget exceeded. Remaining: ₹${(budget.remainingCents / 100).toFixed(2)}, required: ₹${(calculatedTotalCents / 100).toFixed(2)}`,
-          422
-        );
-      }
-
-      const updatedBudget = await budgetRepo.deductRemainingBudget(
-        budget.id,
-        calculatedTotalCents,
-        tx
-      );
-      const remainingBudgetCents = updatedBudget.remainingCents;
 
       // Decrease available stock count in the database by ordered quantity
       for (const item of sortedItems) {
@@ -293,7 +241,6 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
         orderId: order.id,
         status,
         totalCents: calculatedTotalCents,
-        remainingBudgetCents,
         itemsCount: items.length,
       };
     });
@@ -412,9 +359,9 @@ export async function approveOrder(
 }
 
 /**
- * Rejects a pending purchase order, restoring reserved product stock quantities,
- * refunding the department budget, and recording an audit trail.
- * Enforces department ownership and atomic pending-state lock to prevent double refunds.
+ * Rejects a pending purchase order, restoring reserved product stock quantities
+ * and recording an audit trail.
+ * Enforces department ownership and atomic pending-state lock to prevent double restores.
  */
 export async function rejectOrder(
   orderId: string,
@@ -455,11 +402,6 @@ export async function rejectOrder(
       for (const item of order.items) {
         await productRepo.updateStock(item.productId, item.quantity, tx);
       }
-      // 3. Refund Department Budget
-      const budget = await budgetRepo.getDepartmentBudget(order.departmentId, true, tx);
-      if (budget) {
-        await budgetRepo.restoreRemainingBudget(budget.id, order.totalCents, tx);
-      }
     });
   }
 
@@ -486,8 +428,8 @@ export async function rejectOrder(
 }
 
 /**
- * Cancels a pending order placed by a user, safely restoring inventory stock,
- * refunding the department budget allocation, and logging the event.
+ * Cancels a pending order placed by a user, safely restoring inventory stock
+ * and logging the event.
  */
 export async function cancelOrder(
   orderId: string,
@@ -528,11 +470,6 @@ export async function cancelOrder(
       // 2. Restore Stock
       for (const item of order.items) {
         await productRepo.updateStock(item.productId, item.quantity, tx);
-      }
-      // 3. Refund Department Budget
-      const budget = await budgetRepo.getDepartmentBudget(order.departmentId, true, tx);
-      if (budget) {
-        await budgetRepo.restoreRemainingBudget(budget.id, order.totalCents, tx);
       }
     });
   }

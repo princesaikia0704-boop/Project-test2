@@ -3,22 +3,11 @@
 import { useState, useEffect } from "react";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 
-export interface LiveDepartmentBudget {
-  id: string;
-  departmentId: string;
-  departmentName: string;
-  totalCents: number;
-  remainingCents: number;
-  periodStart: string;
-  periodEnd: string;
-}
-
 export interface LiveStoreConfig {
   companyName: string;
   logoUrl: string;
   autoApproveLimitCents: number | null;
   currency: string;
-  budgets: LiveDepartmentBudget[];
   isLoaded: boolean;
 }
 
@@ -29,7 +18,7 @@ function sanitizeCompanyName(raw: string | null | undefined): string {
 }
 
 /**
- * Fetches live store branding, dynamic approval thresholds, and role-scoped department budgets
+ * Fetches live store branding and dynamic approval thresholds
  * from /api/admin/store-config without hardcoding static UI values.
  */
 export function useStoreConfig(): LiveStoreConfig {
@@ -37,7 +26,6 @@ export function useStoreConfig(): LiveStoreConfig {
   const [logoUrl, setLogoUrl] = useState<string>("");
   const [autoApproveLimitCents, setAutoApproveLimitCents] = useState<number | null>(null);
   const [currency, setCurrency] = useState<string>("INR");
-  const [budgets, setBudgets] = useState<LiveDepartmentBudget[]>([]);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
 
   useEffect(() => {
@@ -91,10 +79,6 @@ export function useStoreConfig(): LiveStoreConfig {
         if (typeof data.settings?.currency === "string" && data.settings.currency.trim()) {
           setCurrency(data.settings.currency.trim());
         }
-
-        if (Array.isArray(data.budgets)) {
-          setBudgets(data.budgets);
-        }
       })
       .catch(() => {
         // Keep cached defaults if offline/unauthenticated
@@ -110,5 +94,5 @@ export function useStoreConfig(): LiveStoreConfig {
     };
   }, []);
 
-  return { companyName, logoUrl, autoApproveLimitCents, currency, budgets, isLoaded };
+  return { companyName, logoUrl, autoApproveLimitCents, currency, isLoaded };
 }

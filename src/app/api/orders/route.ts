@@ -45,7 +45,7 @@ export const POST = withApiReliability(
     }
 
     try {
-      // Strictly bind order ownership and budget department to server-verified session
+      // Strictly bind order ownership and department to server-verified session
       const result = await createOrderWithACID({
         userId: authUser.id,
         userEmail: authUser.email,
@@ -61,7 +61,6 @@ export const POST = withApiReliability(
           orderId: result.orderId,
           status: result.status,
           totalCents: result.totalCents,
-          remainingBudgetCents: result.remainingBudgetCents,
           itemsCount: result.itemsCount,
         },
         { status: 201 }

@@ -2,82 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { withApiReliability, createErrorResponse, getRequestAuth } from "@/lib/http/api-handler";
 import { getStoreSettings, updateStoreSettings } from "@/services/store-config.service";
 import { DomainError } from "@/services/order.service";
-import { db, schema, mockDataStore } from "@/lib/db";
-import { isDatabaseMocked } from "@/lib/mock/utils";
-import { eq } from "drizzle-orm";
 import { updateStoreSettingsSchema } from "@/lib/validators/store-config.schema";
 
 export const GET = withApiReliability(
   async (req: NextRequest) => {
     const authUser = await getRequestAuth(req);
     const settings = await getStoreSettings();
-
-    // Only expose department budgets to privileged roles (never to EMPLOYEE)
-    // and scope MANAGER strictly to their own department budget.
-    let budgets: any[] = [];
-    if (authUser && (authUser.role === "ADMIN" || authUser.role === "MANAGER")) {
-      const isAdmin = authUser.role === "ADMIN";
-      if (isDatabaseMocked()) {
-        const allDepts = mockDataStore.getDepartments();
-        const allBudgets = mockDataStore.getDepartmentBudgets(
-          isAdmin ? undefined : authUser.departmentId
-        );
-        budgets = allBudgets.map((b) => {
-          const dept = allDepts.find((d) => d.id === b.departmentId);
-          return {
-            id: b.id,
-            departmentId: b.departmentId,
-            departmentName: dept?.name || b.departmentId,
-            totalCents: b.totalCents,
-            remainingCents: b.remainingCents,
-            periodStart:
-              b.periodStart instanceof Date
-                ? b.periodStart.toISOString()
-                : String(b.periodStart),
-            periodEnd:
-              b.periodEnd instanceof Date
-                ? b.periodEnd.toISOString()
-                : String(b.periodEnd),
-          };
-        });
-      } else {
-        const baseSelect = db
-          .select({
-            id: schema.departmentBudgets.id,
-            departmentId: schema.departmentBudgets.departmentId,
-            totalCents: schema.departmentBudgets.totalCents,
-            remainingCents: schema.departmentBudgets.remainingCents,
-            periodStart: schema.departmentBudgets.periodStart,
-            periodEnd: schema.departmentBudgets.periodEnd,
-            departmentName: schema.departments.name,
-          })
-          .from(schema.departmentBudgets)
-          .leftJoin(
-            schema.departments,
-            eq(schema.departmentBudgets.departmentId, schema.departments.id)
-          );
-
-        const dbBudgets = isAdmin
-          ? await baseSelect
-          : await baseSelect.where(
-              eq(schema.departmentBudgets.departmentId, authUser.departmentId)
-            );
-
-        budgets = dbBudgets.map((b) => ({
-          id: b.id,
-          departmentId: b.departmentId,
-          departmentName: b.departmentName || b.departmentId,
-          totalCents: b.totalCents,
-          remainingCents: b.remainingCents,
-          periodStart: b.periodStart
-            ? new Date(b.periodStart).toISOString()
-            : new Date().toISOString(),
-          periodEnd: b.periodEnd
-            ? new Date(b.periodEnd).toISOString()
-            : new Date().toISOString(),
-        }));
-      }
-    }
 
     const isPrivileged = Boolean(
       authUser && (authUser.role === "ADMIN" || authUser.role === "MANAGER")
@@ -113,7 +43,6 @@ export const GET = withApiReliability(
         success: true,
         settings: publicSettings,
         config,
-        ...(isPrivileged ? { budgets } : {}),
       },
       { status: 200 }
     );

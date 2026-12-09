@@ -66,41 +66,6 @@ export const updateStoreSettingsSchema = z.object({
   weeklyDigestEnabled: z.boolean().optional(),
 });
 
-export const budgetUpdateSchema = z
-  .object({
-    totalCents: z
-      .number({ required_error: "Total cents is required" })
-      .int("Total cents must be an integer")
-      .min(0, "Total budget cents must be non-negative")
-      .max(PG_MAX_INT),
-    remainingCents: z
-      .number()
-      .int("Remaining cents must be an integer")
-      .min(0, "Remaining budget cents must be non-negative")
-      .max(PG_MAX_INT)
-      .optional(),
-    periodStart: z.coerce.date().optional(),
-    periodEnd: z.coerce.date().optional(),
-  })
-  .refine(
-    (data) => {
-      if (data.remainingCents !== undefined && data.remainingCents > data.totalCents) {
-        return false;
-      }
-      return true;
-    },
-    { message: "Remaining cents cannot exceed total cents" }
-  )
-  .refine(
-    (data) => {
-      if (data.periodStart && data.periodEnd && data.periodStart > data.periodEnd) {
-        return false;
-      }
-      return true;
-    },
-    { message: "Period start date must precede period end date" }
-  );
-
 export const presignUploadSchema = z.object({
   filename: z
     .string({ required_error: "Filename is required" })
@@ -201,5 +166,4 @@ export const auditLogQuerySchema = z.object({
 
 export type StoreSettingsInput = z.infer<typeof storeSettingsSchema>;
 export type UpdateStoreSettingsInput = z.infer<typeof updateStoreSettingsSchema>;
-export type BudgetUpdateInput = z.infer<typeof budgetUpdateSchema>;
 export type PresignUploadInputPayload = z.infer<typeof presignUploadSchema>;

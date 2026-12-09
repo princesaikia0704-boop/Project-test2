@@ -37,7 +37,7 @@ export default function OrdersPage() {
   }, []);
 
   const handleCancelOrder = async (orderId: string) => {
-    if (!confirm("Are you sure you want to cancel this order? Reserved funds and stock will be returned.")) {
+    if (!confirm("Are you sure you want to cancel this order? Reserved stock will be returned.")) {
       return;
     }
 

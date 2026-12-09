@@ -10,7 +10,7 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Office Store — Corporate Supply Management",
   description:
-    "Cloud-native corporate office store management system for ordering office supplies, managing inventory, and tracking department budgets.",
+    "Cloud-native corporate office store management system for ordering office supplies and managing inventory.",
 };
 
 export default function RootLayout({

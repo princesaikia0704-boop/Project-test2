@@ -327,7 +327,7 @@ export default function AdminDashboardPage() {
           </div>
           <div className="flex-1">
             <h3 className="text-sm font-bold text-ui-ink">Store Settings</h3>
-            <p className="text-xs text-ui-muted">Rules, budgets & branding</p>
+            <p className="text-xs text-ui-muted">Rules, approvals & branding</p>
           </div>
           <ArrowRight className="w-4 h-4 text-ui-muted group-hover:translate-x-1 transition" />
         </Link>

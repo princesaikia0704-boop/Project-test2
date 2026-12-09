@@ -61,11 +61,6 @@ function getSessionSecretString(): string | null {
   }
 
   // Development-only fallbacks (never used in production)
-  const clerkSecret = process.env.CLERK_SECRET_KEY?.trim();
-  if (clerkSecret && !clerkSecret.includes("placeholder") && clerkSecret.length >= 24) {
-    return `clerk-derived:${clerkSecret}`;
-  }
-
   return (
     process.env.DATABASE_URL?.trim() ||
     "dev-only-local-session-signing-key-not-for-production"

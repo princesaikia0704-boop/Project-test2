@@ -4,19 +4,15 @@
  */
 
 export function buildContentSecurityPolicy(): string {
-  const clerkOrigin = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim()
-    ? "https://*.clerk.accounts.dev https://*.clerk.com https://clerk.com"
-    : "";
-
   const directives = [
     "default-src 'self'",
-    // Next.js hydration & Clerk require 'self' + inline scripts unless per-request nonces are wired across all static routes.
-    `script-src 'self' 'unsafe-inline' ${clerkOrigin}`.trim(),
+    // Next.js hydration requires 'self' + inline scripts unless per-request nonces are wired across all static routes.
+    "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
-    `connect-src 'self' ${clerkOrigin} https://*.r2.cloudflarestorage.com`.trim(),
-    "frame-src 'self' https://*.clerk.accounts.dev https://*.clerk.com",
+    "connect-src 'self' https://*.r2.cloudflarestorage.com",
+    "frame-src 'self'",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",

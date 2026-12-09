@@ -93,9 +93,8 @@ describe("Security Hardening Verification Suite", () => {
       expect(cookieOpts.sameSite).toBe("lax");
       expect(cookieOpts.maxAge).toBeGreaterThan(0);
 
-      // Fail closed in production when SESSION_SECRET & CLERK_SECRET_KEY are absent
+      // Fail closed in production when SESSION_SECRET is absent
       delete process.env.SESSION_SECRET;
-      delete process.env.CLERK_SECRET_KEY;
       await expect(
         signSessionToken({
           sub: "30000000-0000-0000-0000-000000000001",

@@ -384,10 +384,13 @@ function validateRow(
 
   const description = stripFormulaLead(row.description ?? "").slice(0, 2000);
 
-  const priceStr = (row.price ?? "").trim().replace(/[$,]/g, "");
-  const priceFloat = parseFloat(priceStr);
-  const priceCents = Math.round(priceFloat * 100);
-  if (!Number.isFinite(priceFloat) || priceCents < 0 || priceCents > PG_MAX_INT) {
+  const priceStr = (row.price ?? "").trim().replace(/[$,₹\s]/g, "");
+  if (!/^\d+$/.test(priceStr)) {
+    return { error: `Row ${rowIndex}: Invalid price (must be a whole number without decimals)` };
+  }
+  const priceWhole = parseInt(priceStr, 10);
+  const priceCents = priceWhole * 100;
+  if (!Number.isSafeInteger(priceCents) || priceCents < 0 || priceCents > PG_MAX_INT) {
     return { error: `Row ${rowIndex}: Invalid price` };
   }
 

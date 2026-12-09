@@ -10,15 +10,16 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
- * Format cents to INR (Indian Rupee) display string.
- * @example formatCurrency(15099) => "₹150.99"
+ * Format cents to whole-number INR (Indian Rupee) display string (no decimals).
+ * @example formatCurrency(15000) => "₹150"
  */
 export function formatCurrency(cents: number): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(cents / 100);
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Math.round(cents / 100));
 }
 
 /**

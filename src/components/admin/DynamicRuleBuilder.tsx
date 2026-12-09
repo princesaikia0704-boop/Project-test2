@@ -35,14 +35,16 @@ export interface DynamicRuleBuilderProps {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-function centsToDollars(cents: number): string {
-  return (cents / 100).toFixed(2);
+function centsToWholeRupees(cents: number): string {
+  return String(Math.max(0, Math.round(cents / 100)));
 }
 
-function dollarsToCents(dollars: string): number {
-  const parsed = parseFloat(dollars);
-  if (isNaN(parsed) || parsed < 0) return 0;
-  return Math.round(parsed * 100);
+function wholeRupeesToCents(rupees: string): number {
+  const trimmed = rupees.trim();
+  if (!/^\d+$/.test(trimmed)) return NaN;
+  const parsed = parseInt(trimmed, 10);
+  if (isNaN(parsed) || parsed < 0) return NaN;
+  return parsed * 100;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -50,9 +52,9 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
   currentConfig,
   onSave,
 }) => {
-  // Local form state — threshold displayed in dollars
-  const [approvalDollars, setApprovalDollars] = useState(
-    centsToDollars(currentConfig.auto_approve_limit_cents)
+  // Local form state — threshold displayed as whole natural rupees
+  const [approvalRupees, setApprovalRupees] = useState(
+    centsToWholeRupees(currentConfig.auto_approve_limit_cents)
   );
   const [companyName, setCompanyName] = useState(currentConfig.company_name);
   const [logoUrl, setLogoUrl] = useState(currentConfig.logo_url);
@@ -60,7 +62,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
   // Reset form when currentConfig changes externally
   useEffect(() => {
-    setApprovalDollars(centsToDollars(currentConfig.auto_approve_limit_cents));
+    setApprovalRupees(centsToWholeRupees(currentConfig.auto_approve_limit_cents));
     setCompanyName(currentConfig.company_name);
     setLogoUrl(currentConfig.logo_url);
     clearError();
@@ -80,21 +82,21 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
   // ── Change Detection ───────────────────────────────────────────────────
   const hasChanges = useMemo(() => {
-    const newCents = dollarsToCents(approvalDollars);
+    const newCents = wholeRupeesToCents(approvalRupees);
     return (
-      newCents !== currentConfig.auto_approve_limit_cents ||
+      (!Number.isNaN(newCents) && newCents !== currentConfig.auto_approve_limit_cents) ||
       companyName.trim() !== currentConfig.company_name ||
       logoUrl.trim() !== currentConfig.logo_url
     );
-  }, [approvalDollars, companyName, logoUrl, currentConfig]);
+  }, [approvalRupees, companyName, logoUrl, currentConfig]);
 
   // ── Validation ─────────────────────────────────────────────────────────
   const validationErrors = useMemo(() => {
     const errors: Record<string, string> = {};
 
-    const dollars = parseFloat(approvalDollars);
-    if (isNaN(dollars) || dollars < 0) {
-      errors.approvalDollars = "Must be a valid non-negative rupee amount (₹).";
+    const newCents = wholeRupeesToCents(approvalRupees);
+    if (Number.isNaN(newCents)) {
+      errors.approvalRupees = "Must be a valid whole natural number in ₹ (no decimals).";
     }
 
     if (!companyName.trim()) {
@@ -102,13 +104,13 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     }
 
     return errors;
-  }, [approvalDollars, companyName]);
+  }, [approvalRupees, companyName]);
 
   const isFormValid = Object.keys(validationErrors).length === 0;
 
   // ── Handlers ───────────────────────────────────────────────────────────
   const handleReset = useCallback(() => {
-    setApprovalDollars(centsToDollars(currentConfig.auto_approve_limit_cents));
+    setApprovalRupees(centsToWholeRupees(currentConfig.auto_approve_limit_cents));
     setCompanyName(currentConfig.company_name);
     setLogoUrl(currentConfig.logo_url);
   }, [currentConfig]);
@@ -118,9 +120,9 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
     // Only send changed fields
     const changes: Partial<StoreConfig> = {};
-    const newCents = dollarsToCents(approvalDollars);
+    const newCents = wholeRupeesToCents(approvalRupees);
 
-    if (newCents !== currentConfig.auto_approve_limit_cents) {
+    if (!Number.isNaN(newCents) && newCents !== currentConfig.auto_approve_limit_cents) {
       changes.auto_approve_limit_cents = newCents;
     }
     if (companyName.trim() !== currentConfig.company_name) {
@@ -134,7 +136,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
   }, [
     isFormValid,
     hasChanges,
-    approvalDollars,
+    approvalRupees,
     companyName,
     logoUrl,
     currentConfig,
@@ -179,20 +181,26 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
               data-testid="rule-builder-approval-limit"
               id="auto-approve-limit"
               type="number"
+              inputMode="numeric"
               min="0"
-              step="0.01"
-              value={approvalDollars}
-              onChange={(e) => setApprovalDollars(e.target.value)}
+              step="1"
+              value={approvalRupees}
+              onKeyDown={(e) => {
+                if (["e", "E", "+", "-", ".", ","].includes(e.key)) {
+                  e.preventDefault();
+                }
+              }}
+              onChange={(e) => setApprovalRupees(e.target.value.replace(/\D/g, ""))}
               className={cn(
                 "w-full pl-8 pr-4 py-2.5 rounded-lg border text-ui-ink bg-ui-card font-semibold focus:outline-none focus:ring-2 transition-shadow",
-                validationErrors.approvalDollars
+                validationErrors.approvalRupees
                   ? "border-red-300 dark:border-rose-700 focus:ring-red-400"
                   : "border-ui-border focus:ring-ui-accent/35 focus:border-ui-accent"
               )}
             />
           </div>
-          {validationErrors.approvalDollars && (
-            <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.approvalDollars}</p>
+          {validationErrors.approvalRupees && (
+            <p className="text-xs text-red-600 dark:text-rose-400">{validationErrors.approvalRupees}</p>
           )}
         </div>
 

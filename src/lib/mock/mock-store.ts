@@ -162,7 +162,7 @@ export class MockDataStore {
       orderNumber: "ORD-SAMPLE-0001",
       userId: "30000000-0000-0000-0000-000000000001", // Alex Chen
       departmentId: "10000000-0000-0000-0000-000000000001", // Engineering
-      totalCents: 6999, // $69.99
+      totalCents: 7000, // ₹70
       status: "APPROVED",
       approvedByUserId: "user-carol-mgr", // Carol Manager
       rejectionReason: null,
@@ -175,8 +175,8 @@ export class MockDataStore {
       orderId: sampleOrderId1,
       productId: "50000000-0000-0000-0000-000000000006", // Precision Mouse
       quantity: 1,
-      unitPriceCents: 6999,
-      totalPriceCents: 6999,
+      unitPriceCents: 7000,
+      totalPriceCents: 7000,
       createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
     });
 
@@ -187,7 +187,7 @@ export class MockDataStore {
       orderNumber: "ORD-REQ-2026-002",
       userId: "user-bob-emp", // Bob Staff Engineer
       departmentId: "10000000-0000-0000-0000-000000000001", // Engineering
-      totalCents: 34999, // $349.99
+      totalCents: 35000, // ₹350
       status: "PENDING_APPROVAL",
       approvedByUserId: null,
       rejectionReason: null,
@@ -200,8 +200,8 @@ export class MockDataStore {
       orderId: pendingOrderId1,
       productId: "50000000-0000-0000-0000-000000000001", // Ergonomic Mesh Task Chair
       quantity: 1,
-      unitPriceCents: 34999,
-      totalPriceCents: 34999,
+      unitPriceCents: 35000,
+      totalPriceCents: 35000,
       createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
     });
 
@@ -212,7 +212,7 @@ export class MockDataStore {
       orderNumber: "ORD-REQ-2026-003",
       userId: "30000000-0000-0000-0000-000000000001", // Alex Chen
       departmentId: "10000000-0000-0000-0000-000000000001", // Engineering
-      totalCents: 18950, // $189.50
+      totalCents: 19000, // ₹190
       status: "PENDING_APPROVAL",
       approvedByUserId: null,
       rejectionReason: null,
@@ -225,8 +225,8 @@ export class MockDataStore {
       orderId: pendingOrderId2,
       productId: "50000000-0000-0000-0000-000000000003", // Standing Desk Converter
       quantity: 1,
-      unitPriceCents: 18950,
-      totalPriceCents: 18950,
+      unitPriceCents: 19000,
+      totalPriceCents: 19000,
       createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
     });
 
@@ -237,7 +237,7 @@ export class MockDataStore {
       orderNumber: "ORD-REQ-2026-004",
       userId: "user-bob-emp", // Bob Staff Engineer
       departmentId: "10000000-0000-0000-0000-000000000001", // Engineering
-      totalCents: 11900, // $119.00
+      totalCents: 11900, // ₹119
       status: "REJECTED",
       approvedByUserId: "user-carol-mgr",
       rejectionReason: "Quarterly ergonomic allowance exceeded. Please re-submit next fiscal cycle.",
@@ -397,13 +397,6 @@ export class MockDataStore {
 
   public getUserById(id: string): UserSeed | null {
     return this.users.get(id) ?? null;
-  }
-
-  public getUserByClerkId(clerkId: string): UserSeed | null {
-    for (const u of this.users.values()) {
-      if (u.clerkId === clerkId) return { ...u };
-    }
-    return null;
   }
 
   public getUserByEmail(email: string): UserSeed | null {

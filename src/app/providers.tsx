@@ -2,18 +2,15 @@
 
 import React, { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ClerkProvider } from "@clerk/nextjs";
 
 /**
  * Global application providers wrapper.
- * Mounts TanStack React Query Client Provider and conditional ClerkProvider when configured.
+ * Mounts TanStack React Query Client Provider.
  */
 export function Providers({
   children,
-  clerkEnabled = false,
 }: {
   children: React.ReactNode;
-  clerkEnabled?: boolean;
 }) {
   const [queryClient] = useState(
     () =>
@@ -28,11 +25,5 @@ export function Providers({
       })
   );
 
-  const tree = <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-
-  if (!clerkEnabled) {
-    return tree;
-  }
-
-  return <ClerkProvider>{tree}</ClerkProvider>;
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

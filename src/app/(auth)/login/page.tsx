@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { SignIn } from "@clerk/nextjs";
 import {
   Package,
   ArrowRight,
@@ -45,7 +44,6 @@ interface AuthStatusResponse {
     departmentId: string;
   } | null;
   accounts?: SavedAccount[];
-  clerkEnabled: boolean;
 }
 
 function getDefaultTargetForRole(role?: string | null): string {
@@ -424,13 +422,6 @@ function LoginContent() {
           </div>
         )}
 
-        {/* Clerk Managed Authentication when configured */}
-        {authStatus?.clerkEnabled ? (
-          <div className="flex justify-center">
-            <SignIn routing="hash" />
-          </div>
-        ) : (
-          <>
             {/* Navigation Tabs */}
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold">
               <button
@@ -697,8 +688,6 @@ function LoginContent() {
                 </button>
               </form>
             )}
-          </>
-        )}
 
         <div className="pt-3 border-t border-slate-800 flex items-center justify-center gap-2 text-[11px] text-slate-500">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />

@@ -19,7 +19,6 @@ function shouldBypassOptimizer(src: string): boolean {
     const parsed = new URL(src);
     const host = parsed.hostname.toLowerCase();
     return !(
-      host === "img.clerk.com" ||
       host === "images.unsplash.com" ||
       host.endsWith(".r2.cloudflarestorage.com") ||
       (host.startsWith("pub-") && host.endsWith(".r2.dev"))

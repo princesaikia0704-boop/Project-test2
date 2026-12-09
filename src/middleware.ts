@@ -7,13 +7,11 @@
  * - Production HTTPS enforcement
  * - Explicit CORS allowlist & CSRF Origin verification
  * - Multi-tier distributed sliding-window rate limiting
- * - Clerk JWT / Signed HttpOnly Cookie authentication & strict RBAC
+ * - Signed HttpOnly Cookie authentication & strict RBAC
  * - Enterprise Security Headers (HSTS, CSP, XFO, XCTO, Referrer-Policy, Permissions-Policy)
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { clerkMiddleware } from "@clerk/nextjs/server";
-import { isClerkConfigured } from "@/lib/mock/utils";
 import {
   SESSION_COOKIE_NAME,
   UserRole,
@@ -123,8 +121,7 @@ function isManagerAllowedPath(pathname: string, method: string): boolean {
 }
 
 async function handleCoreMiddleware(
-  req: NextRequest,
-  clerkSession?: { userId: string | null; role?: UserRole | null }
+  req: NextRequest
 ): Promise<NextResponse> {
   const pathname = new URL(req.url).pathname;
 
@@ -202,20 +199,15 @@ async function handleCoreMiddleware(
     return createJsonErrorResponse("Forbidden", "CSRF origin check failed", 403, rateLimit);
   }
 
-  // 5. Authenticate via Clerk OR Signed HttpOnly Session Cookie (NEVER raw client headers or mock_* cookies)
+  // 5. Authenticate via Signed HttpOnly Session Cookie (NEVER raw client headers or mock_* cookies)
   let sessionUserId: string | null = null;
   let sessionRole: UserRole | null = null;
 
-  if (clerkSession?.userId) {
-    sessionUserId = clerkSession.userId;
-    sessionRole = clerkSession.role ?? null;
-  } else {
-    const rawCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-    const verified = await verifySessionToken(rawCookie);
-    if (verified && !verified.demo) {
-      sessionUserId = verified.sub;
-      sessionRole = verified.role;
-    }
+  const rawCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const verified = await verifySessionToken(rawCookie);
+  if (verified && !verified.demo) {
+    sessionUserId = verified.sub;
+    sessionRole = verified.role;
   }
 
   const publicRoute = isPublicPath(pathname);
@@ -318,24 +310,7 @@ async function handleCoreMiddleware(
   return response;
 }
 
-const clerkMiddlewareHandler = clerkMiddleware(async (auth, req: NextRequest) => {
-  const { userId, sessionClaims } = await auth();
-  const metadataRole = (sessionClaims?.metadata as { role?: string } | undefined)?.role;
-  const normalizedRole =
-    metadataRole === "ADMIN" || metadataRole === "MANAGER" || metadataRole === "EMPLOYEE"
-      ? metadataRole
-      : null;
-
-  return await handleCoreMiddleware(req, {
-    userId: userId ?? null,
-    role: normalizedRole,
-  });
-});
-
-export default async function middleware(req: NextRequest, event: any) {
-  if (isClerkConfigured()) {
-    return await clerkMiddlewareHandler(req, event);
-  }
+export default async function middleware(req: NextRequest) {
   return await handleCoreMiddleware(req);
 }
 

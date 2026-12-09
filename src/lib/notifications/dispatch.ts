@@ -34,7 +34,11 @@ export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
 function formatAmount(totalCents?: number, currency = "INR"): string {
   if (typeof totalCents !== "number") return "";
-  const amount = (totalCents / 100).toFixed(2);
+  const wholeUnits = Math.round(totalCents / 100);
+  const amount =
+    currency === "INR"
+      ? wholeUnits.toLocaleString("en-IN")
+      : wholeUnits.toLocaleString("en-US");
   return currency === "INR" ? `₹${amount}` : `${currency} ${amount}`;
 }
 

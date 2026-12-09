@@ -223,7 +223,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Ergonomic Mesh Task Chair",
     description: "Breathable high-back mesh task chair with dynamic lumbar support and 3D adjustable armrests.",
     sku: "SEAT-CHAIR-001",
-    priceCents: 34999, // $349.99
+    priceCents: 35000, // ₹350
     stockQuantity: 15,
     lowStockThreshold: 5,
     categoryId: "40000000-0000-0000-0000-000000000002",
@@ -237,7 +237,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Lumbar Support Memory Foam Cushion",
     description: "High-density orthopedic memory foam cushion tailored for all-day office seating.",
     sku: "SEAT-CUSH-002",
-    priceCents: 3999, // $39.99
+    priceCents: 4000, // ₹40
     stockQuantity: 42,
     lowStockThreshold: 10,
     categoryId: "40000000-0000-0000-0000-000000000002",
@@ -251,7 +251,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Height-Adjustable Standing Desk Converter",
     description: "Gas spring dual-tier desktop riser holding two 24-inch monitors with keyboard tray.",
     sku: "SEAT-DESK-003",
-    priceCents: 18950, // $189.50
+    priceCents: 19000, // ₹190
     stockQuantity: 8,
     lowStockThreshold: 3,
     categoryId: "40000000-0000-0000-0000-000000000002",
@@ -265,7 +265,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Active Sitting Balance Stool",
     description: "Wobble balance stool that promotes active core posture for standing desks.",
     sku: "SEAT-STOOL-004",
-    priceCents: 11900, // $119.00
+    priceCents: 11900, // ₹119
     stockQuantity: 4, // LOW STOCK (Stock 4 < Threshold 5)
     lowStockThreshold: 5,
     categoryId: "40000000-0000-0000-0000-000000000002",
@@ -279,7 +279,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Wireless Ergonomic Split Keyboard",
     description: "Cushioned palm rest split keyframe keyboard with Bluetooth and 2.4GHz dongle.",
     sku: "PERIPH-KEY-001",
-    priceCents: 12999, // $129.99
+    priceCents: 13000, // ₹130
     stockQuantity: 25,
     lowStockThreshold: 8,
     categoryId: "40000000-0000-0000-0000-000000000003",
@@ -293,7 +293,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Multi-Device Precision Wireless Mouse",
     description: "Ergonomic 4000 DPI sensor mouse with ultra-fast MagSpeed scrolling wheel.",
     sku: "PERIPH-MOU-002",
-    priceCents: 6999, // $69.99
+    priceCents: 7000, // ₹70
     stockQuantity: 30,
     lowStockThreshold: 10,
     categoryId: "40000000-0000-0000-0000-000000000003",
@@ -307,7 +307,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Dual Monitor Aluminum Arm Desk Mount",
     description: "Gas spring dual monitor arm supporting screens up to 32 inches and 19.8 lbs each.",
     sku: "PERIPH-ARM-003",
-    priceCents: 8900, // $89.00
+    priceCents: 8900, // ₹89
     stockQuantity: 18,
     lowStockThreshold: 5,
     categoryId: "40000000-0000-0000-0000-000000000003",
@@ -321,7 +321,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "USB-C 4K Triple Display Docking Station",
     description: "100W Power Delivery pass-through dock with 2x HDMI, 1x DP, Gigabit Ethernet, and 4x USB 3.0.",
     sku: "PERIPH-DOCK-004",
-    priceCents: 17999, // $179.99
+    priceCents: 18000, // ₹180
     stockQuantity: 12,
     lowStockThreshold: 5,
     categoryId: "40000000-0000-0000-0000-000000000003",
@@ -335,7 +335,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Noise-Canceling USB-C Wired Headset",
     description: "Stereo on-ear headset with AI-enhanced microphone beamforming for video calls.",
     sku: "PERIPH-HEAD-005",
-    priceCents: 5950, // $59.50
+    priceCents: 6000, // ₹60
     stockQuantity: 35,
     lowStockThreshold: 10,
     categoryId: "40000000-0000-0000-0000-000000000003",
@@ -349,7 +349,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Premium Hardcover Dot Grid Journal (A5)",
     description: "160gsm bleed-proof bamboo paper hardcover journal with ribbon bookmark and back pocket.",
     sku: "STAT-JOUR-001",
-    priceCents: 1850, // $18.50
+    priceCents: 1900, // ₹19
     stockQuantity: 65,
     lowStockThreshold: 15,
     categoryId: "40000000-0000-0000-0000-000000000004",
@@ -363,7 +363,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Retractable Gel Ink Pens (Pack of 12)",
     description: "Smooth-flowing quick-dry 0.7mm black gel ink pens with rubberized non-slip grip.",
     sku: "STAT-PENS-002",
-    priceCents: 1499, // $14.99
+    priceCents: 1500, // ₹15
     stockQuantity: 80,
     lowStockThreshold: 20,
     categoryId: "40000000-0000-0000-0000-000000000004",
@@ -377,7 +377,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Sticky Notes Value Pack (12 Pads, Pastel)",
     description: "Self-adhesive 3x3-inch note pads in assorted calming pastel tones, 100 sheets per pad.",
     sku: "STAT-NOTE-003",
-    priceCents: 1125, // $11.25
+    priceCents: 1100, // ₹11
     stockQuantity: 120,
     lowStockThreshold: 25,
     categoryId: "40000000-0000-0000-0000-000000000004",
@@ -391,7 +391,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Heavy-Duty Desktop Stapler + 5,000 Staples",
     description: "Solid metal mechanism desktop stapler with 30-sheet capacity and staple remover.",
     sku: "STAT-STAP-004",
-    priceCents: 2200, // $22.00
+    priceCents: 2200, // ₹22
     stockQuantity: 22,
     lowStockThreshold: 8,
     categoryId: "40000000-0000-0000-0000-000000000004",
@@ -405,7 +405,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Braided Thunderbolt 4 / USB4 Cable (2m)",
     description: "40Gbps certified cable supporting 240W Power Delivery and dual 4K display output.",
     sku: "CABL-TB4-001",
-    priceCents: 2999, // $29.99
+    priceCents: 3000, // ₹30
     stockQuantity: 40,
     lowStockThreshold: 10,
     categoryId: "40000000-0000-0000-0000-000000000005",
@@ -419,7 +419,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Braided HDMI 2.1 Ultra High Speed Cable (3m)",
     description: "48Gbps nylon-braided cable supporting 8K@60Hz and 4K@120Hz eARC HDR audio/video.",
     sku: "CABL-HDMI-002",
-    priceCents: 1999, // $19.99
+    priceCents: 2000, // ₹20
     stockQuantity: 50,
     lowStockThreshold: 12,
     categoryId: "40000000-0000-0000-0000-000000000005",
@@ -433,7 +433,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "100W GaN 4-Port Fast Desktop Charger",
     description: "Compact gallium nitride fast charger with 3x USB-C and 1x USB-A ports.",
     sku: "CABL-GAN-003",
-    priceCents: 4999, // $49.99
+    priceCents: 5000, // ₹50
     stockQuantity: 28,
     lowStockThreshold: 8,
     categoryId: "40000000-0000-0000-0000-000000000005",
@@ -447,7 +447,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Heavy Duty Surge Protector (8 Outlets, 4 USB)",
     description: "4320-joule surge protection power strip with 6-foot heavy gauge extension cord.",
     sku: "CABL-SURG-004",
-    priceCents: 3250, // $32.50
+    priceCents: 3300, // ₹33
     stockQuantity: 2, // CRITICAL LOW STOCK (Stock 2 < Threshold 5)
     lowStockThreshold: 5,
     categoryId: "40000000-0000-0000-0000-000000000005",
@@ -461,7 +461,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Fair Trade Organic Whole Bean Coffee (2 lb)",
     description: "Medium roast 100% Arabica coffee beans roasted locally for rich notes of cocoa and toasted almond.",
     sku: "PANT-COFF-001",
-    priceCents: 2499, // $24.99
+    priceCents: 2500, // ₹25
     stockQuantity: 50,
     lowStockThreshold: 15,
     categoryId: "40000000-0000-0000-0000-000000000006",
@@ -475,7 +475,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Herbal & Green Tea Assortment Box (100 Bags)",
     description: "Individually wrapped organic tea bags including Chamomile, Earl Grey, Peppermint, and Jasmine Green.",
     sku: "PANT-TEA-002",
-    priceCents: 1875, // $18.75
+    priceCents: 1900, // ₹19
     stockQuantity: 30,
     lowStockThreshold: 10,
     categoryId: "40000000-0000-0000-0000-000000000006",
@@ -489,7 +489,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
     name: "Eco-Friendly Compostable Hot Cups (Pack of 100)",
     description: "12oz plant-based PLA-lined insulated hot paper cups with biodegradable lids.",
     sku: "PANT-CUPS-003",
-    priceCents: 1650, // $16.50
+    priceCents: 1700, // ₹17
     stockQuantity: 0, // OUT OF STOCK (Boundary case)
     lowStockThreshold: 10,
     categoryId: "40000000-0000-0000-0000-000000000006",
@@ -502,7 +502,7 @@ export const SEED_PRODUCTS: ProductSeed[] = [
 
 export const SEED_STORE_SETTINGS: StoreSettingsSeed = {
   id: 1,
-  autoApproveLimitCents: 10000, // ₹100.00
+  autoApproveLimitCents: 10000, // ₹100
   companyName: "Office Store",
   primaryColor: "#0F172A",
   logoUrl: "/logo.svg",

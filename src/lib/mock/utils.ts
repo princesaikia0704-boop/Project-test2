@@ -36,15 +36,13 @@ export function isDatabaseMocked(): boolean {
 }
 
 export function isServiceMocked(
-  service: "clerk" | "neon" | "redis" | "qstash" | "r2" | "resend"
+  service: "neon" | "redis" | "qstash" | "r2" | "resend"
 ): boolean {
   if (process.env.ENABLE_MOCK_SERVICES === "true") return true;
 
   switch (service) {
     case "neon":
       return isDatabaseMocked();
-    case "clerk":
-      return !isClerkConfigured();
     case "redis":
       return (
         isMockKey(process.env.UPSTASH_REDIS_REST_URL) ||
@@ -64,19 +62,4 @@ export function isServiceMocked(
     default:
       return false;
   }
-}
-
-/**
- * Verifies that Clerk has non-placeholder, syntactically valid publishable and secret keys
- * and that mock services are not forcing placeholder mode.
- */
-export function isClerkConfigured(): boolean {
-  if (process.env.ENABLE_MOCK_SERVICES === "true") return false;
-  const pk = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim();
-  const sk = process.env.CLERK_SECRET_KEY?.trim();
-  if (!pk || !sk || isMockKey(pk) || isMockKey(sk)) return false;
-  return (
-    /^pk_(test|live)_[A-Za-z0-9+/=_-]{16,}$/.test(pk) &&
-    /^sk_(test|live)_[A-Za-z0-9_-]{16,}$/.test(sk)
-  );
 }

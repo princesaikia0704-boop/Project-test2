@@ -27,7 +27,8 @@ const baseProductFields = {
     .number({ required_error: "Price in cents is required" })
     .int("Price must be an integer")
     .min(0, "Price cents must be non-negative")
-    .max(PG_MAX_INT, "Price cents exceeds maximum integer limit"),
+    .max(PG_MAX_INT, "Price cents exceeds maximum integer limit")
+    .multipleOf(100, "Price must be a whole natural number without decimals"),
   stockQuantity: z
     .number()
     .int("Stock quantity must be an integer")

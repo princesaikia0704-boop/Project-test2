@@ -1,13 +1,13 @@
 /**
  * Server-Side Zero-Trust Authentication Resolver (Node.js Runtime).
- * Independently verifies either Clerk JWT sessions or signed HttpOnly session cookies
+ * Independently verifies signed HttpOnly session cookies
  * inside API routes and Server Components (Defense-in-Depth against middleware bypass).
  */
 
 import type { NextRequest } from "next/server";
 import { eq, inArray } from "drizzle-orm";
 import { db, schema, mockDataStore } from "@/lib/db";
-import { isClerkConfigured, isDatabaseMocked } from "@/lib/mock/utils";
+import { isDatabaseMocked } from "@/lib/mock/utils";
 import { isUuid } from "@/lib/utils";
 import {
   ACCOUNTS_COOKIE_NAME,
@@ -18,7 +18,6 @@ import {
   verifyAccountTokens,
   verifySessionToken,
 } from "./session";
-import { resolveSafeDepartmentId } from "./db-auth-utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 
 export interface AuthenticatedUser {
@@ -27,137 +26,10 @@ export interface AuthenticatedUser {
   departmentId: string;
   email: string;
   name: string;
-  authProvider: "clerk" | "session";
+  authProvider: "session";
 }
 
 const DEFAULT_DEPARTMENT_UUID = "10000000-0000-0000-0000-000000000001";
-
-async function resolveClerkAuthenticatedUser(): Promise<AuthenticatedUser | null> {
-  try {
-    const { auth, currentUser } = await import("@clerk/nextjs/server");
-    const { userId: clerkUserId } = await auth();
-    if (!clerkUserId) return null;
-
-    if (isDatabaseMocked()) {
-      const clerkUser = await currentUser();
-      const email =
-        clerkUser?.emailAddresses?.[0]?.emailAddress?.toLowerCase() ||
-        `${clerkUserId}@clerk.local`;
-      const existing = mockDataStore.findUserByEmail(email);
-      if (existing) {
-        return {
-          id: existing.id,
-          role: existing.role,
-          departmentId: existing.departmentId || DEFAULT_DEPARTMENT_UUID,
-          email: existing.email,
-          name: existing.name,
-          authProvider: "clerk",
-        };
-      }
-      return {
-        id: clerkUserId,
-        role: "EMPLOYEE",
-        departmentId: DEFAULT_DEPARTMENT_UUID,
-        email,
-        name: clerkUser?.fullName || clerkUser?.firstName || "Employee",
-        authProvider: "clerk",
-      };
-    }
-
-    // Look up user in live PostgreSQL by clerkId (never select passwordHash)
-    const rows = await db
-      .select({
-        id: schema.users.id,
-        role: schema.users.role,
-        departmentId: schema.users.departmentId,
-        email: schema.users.email,
-        name: schema.users.name,
-      })
-      .from(schema.users)
-      .where(eq(schema.users.clerkId, clerkUserId))
-      .limit(1);
-
-    if (rows.length > 0) {
-      const u = rows[0];
-      return {
-        id: u.id,
-        role: u.role,
-        departmentId: u.departmentId || DEFAULT_DEPARTMENT_UUID,
-        email: u.email,
-        name: u.name,
-        authProvider: "clerk",
-      };
-    }
-
-    // Auto-provision verified Clerk user with least-privilege EMPLOYEE role
-    const clerkUser = await currentUser();
-    const email =
-      clerkUser?.emailAddresses?.[0]?.emailAddress?.toLowerCase() ||
-      `${clerkUserId}@clerk.local`;
-    const name = clerkUser?.fullName || clerkUser?.firstName || email.split("@")[0];
-
-    const byEmail = await db
-      .select({
-        id: schema.users.id,
-        role: schema.users.role,
-        departmentId: schema.users.departmentId,
-        email: schema.users.email,
-        name: schema.users.name,
-      })
-      .from(schema.users)
-      .where(eq(schema.users.email, email))
-      .limit(1);
-
-    if (byEmail.length > 0) {
-      await db
-        .update(schema.users)
-        .set({ clerkId: clerkUserId, updatedAt: new Date() })
-        .where(eq(schema.users.id, byEmail[0].id));
-      return {
-        id: byEmail[0].id,
-        role: byEmail[0].role,
-        departmentId: byEmail[0].departmentId || DEFAULT_DEPARTMENT_UUID,
-        email: byEmail[0].email,
-        name: byEmail[0].name,
-        authProvider: "clerk",
-      };
-    }
-
-    const deptRes = await resolveSafeDepartmentId(DEFAULT_DEPARTMENT_UUID, false);
-    const [created] = await db
-      .insert(schema.users)
-      .values({
-        clerkId: clerkUserId,
-        email,
-        name,
-        role: "EMPLOYEE",
-        departmentId: deptRes.ok ? deptRes.departmentId : null,
-      })
-      .returning({
-        id: schema.users.id,
-        role: schema.users.role,
-        departmentId: schema.users.departmentId,
-        email: schema.users.email,
-        name: schema.users.name,
-      });
-
-    return {
-      id: created.id,
-      role: created.role,
-      departmentId: created.departmentId || DEFAULT_DEPARTMENT_UUID,
-      email: created.email,
-      name: created.name,
-      authProvider: "clerk",
-    };
-  } catch (err: any) {
-    logSecurityEvent({
-      event: "AUTH_SESSION_INVALID",
-      severity: "WARN",
-      reason: err?.message || "Clerk session lookup failed",
-    });
-    return null;
-  }
-}
 
 /**
  * Resolves the authoritative authenticated user for an incoming API request.
@@ -166,13 +38,7 @@ async function resolveClerkAuthenticatedUser(): Promise<AuthenticatedUser | null
 export async function resolveServerSession(
   req: NextRequest
 ): Promise<AuthenticatedUser | null> {
-  // 1. Clerk JWT verification when Clerk is configured
-  if (isClerkConfigured()) {
-    const clerkSession = await resolveClerkAuthenticatedUser();
-    if (clerkSession) return clerkSession;
-  }
-
-  // 2. Signed HttpOnly session cookie (issued by /api/auth/login or /register)
+  // 1. Signed HttpOnly session cookie (issued by /api/auth/login or /register)
   const rawToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) return null;
 

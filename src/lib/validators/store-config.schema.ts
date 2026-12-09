@@ -35,7 +35,8 @@ export const storeSettingsSchema = z.object({
     .number({ required_error: "Auto-approve limit is required" })
     .int("Limit must be an integer")
     .min(0, "Approval threshold cannot be negative")
-    .max(PG_MAX_INT, "Approval threshold exceeds maximum limit"),
+    .max(PG_MAX_INT, "Approval threshold exceeds maximum limit")
+    .multipleOf(100, "Approval threshold must be a whole natural number without decimals"),
   companyName: z
     .string({ required_error: "Company name is required" })
     .trim()

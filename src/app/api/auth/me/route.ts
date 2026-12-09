@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiReliability, getRequestAuth } from "@/lib/http/api-handler";
-import { isClerkConfigured } from "@/lib/mock/utils";
 import { resolveSavedAccounts } from "@/lib/auth/server-auth";
 
 export const GET = withApiReliability(async (req: NextRequest) => {
@@ -21,7 +20,6 @@ export const GET = withApiReliability(async (req: NextRequest) => {
           }
         : null,
       accounts,
-      clerkEnabled: isClerkConfigured(),
     },
     {
       status: 200,

@@ -26,7 +26,7 @@ interface SessionUser {
   email: string;
   role: "EMPLOYEE" | "MANAGER" | "ADMIN";
   departmentId: string;
-  authProvider: "clerk" | "session";
+  authProvider: "session";
 }
 
 interface SavedAccount {

@@ -44,7 +44,7 @@ const verifiedAuthMap = new WeakMap<NextRequest, AuthenticatedUser>();
 
 /**
  * Retrieves the cryptographically verified user attached by withApiReliability,
- * or resolves directly from the request cookies/Clerk session. Never reads raw headers.
+ * or resolves directly from the request session cookies. Never reads raw headers.
  */
 export async function getRequestAuth(req: NextRequest): Promise<AuthenticatedUser | null> {
   const cached = verifiedAuthMap.get(req);
@@ -61,7 +61,6 @@ export function sanitizeErrorMessage(msg: string): string {
   if (typeof msg !== "string") return String(msg);
   return msg
     .replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, "[REDACTED_DB_URL]")
-    .replace(/CLERK_SECRET_KEY=[^\s"']+/gi, "CLERK_SECRET_KEY=[REDACTED]")
     .replace(/SESSION_SECRET=[^\s"']+/gi, "SESSION_SECRET=[REDACTED]")
     .replace(/UPSTASH_REDIS_REST_TOKEN=[^\s"']+/gi, "UPSTASH_REDIS_REST_TOKEN=[REDACTED]")
     .replace(/QSTASH_TOKEN=[^\s"']+/gi, "QSTASH_TOKEN=[REDACTED]")

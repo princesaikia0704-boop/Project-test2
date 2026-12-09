@@ -51,7 +51,7 @@ const MAX_EXPORT_ORDERS = 2000;
 const ITEM_QUERY_CHUNK_SIZE = 500;
 
 function formatCents(cents: number): string {
-  return (cents / 100).toFixed(2);
+  return String(Math.round(cents / 100));
 }
 
 function emptyStatusTotals(): StatusTotals {

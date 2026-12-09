@@ -89,6 +89,7 @@ export default function CatalogPage() {
     isActive: true,
   };
   const [productForm, setProductForm] = useState<ProductFormData>(defaultProductForm);
+  const [priceRupeesInput, setPriceRupeesInput] = useState<string>("");
 
   const defaultCategoryForm: CategoryFormData = { name: "", slug: "", isActive: true };
   const [categoryForm, setCategoryForm] = useState<CategoryFormData>(defaultCategoryForm);
@@ -178,21 +179,24 @@ export default function CatalogPage() {
       ...defaultProductForm,
       categoryId: categories[0]?.id || "",
     });
+    setPriceRupeesInput("");
     clearUploadError();
     setShowProductModal(true);
   };
 
   const openEditProduct = (product: Product) => {
+    const wholeRupees = Math.max(0, Math.round(product.priceCents / 100));
     setEditingProduct(product);
     setProductForm({
       name: product.name,
       description: product.description || "",
-      priceCents: product.priceCents,
+      priceCents: wholeRupees * 100,
       categoryId: product.categoryId,
       stockQuantity: product.stockQuantity,
       imageUrl: product.imageUrl || "",
       isActive: product.isActive,
     });
+    setPriceRupeesInput(String(wholeRupees));
     clearUploadError();
     setShowProductModal(true);
   };
@@ -797,16 +801,26 @@ export default function CatalogPage() {
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     data-testid="product-price-input"
-                    value={(productForm.priceCents / 100).toFixed(2)}
-                    onChange={(e) =>
+                    value={priceRupeesInput}
+                    placeholder="0"
+                    onKeyDown={(e) => {
+                      if (["e", "E", "+", "-", ".", ","].includes(e.key)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => {
+                      const digitsOnly = e.target.value.replace(/\D/g, "");
+                      setPriceRupeesInput(digitsOnly);
+                      const whole = digitsOnly === "" ? 0 : parseInt(digitsOnly, 10);
                       setProductForm({
                         ...productForm,
-                        priceCents: Math.round(parseFloat(e.target.value || "0") * 100),
-                      })
-                    }
+                        priceCents: Number.isFinite(whole) ? whole * 100 : 0,
+                      });
+                    }}
                     min="0"
-                    step="0.01"
+                    step="1"
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-indigo-500"
                   />
                 </div>

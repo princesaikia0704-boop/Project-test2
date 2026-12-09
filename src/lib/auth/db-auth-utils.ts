@@ -31,7 +31,7 @@ export function checkSessionSigningReady(context: {
     path: context.path,
     method: context.method,
     reason:
-      "SESSION_SECRET (>= 32 chars) or valid CLERK_SECRET_KEY is not configured in production",
+      "SESSION_SECRET (>= 32 chars) is not configured in production",
   });
 
   return {

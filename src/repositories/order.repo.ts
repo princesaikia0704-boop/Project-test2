@@ -5,7 +5,9 @@
 
 import { randomBytes } from "crypto";
 import { desc, eq, and, inArray, sql, SQL } from "drizzle-orm";
-import { db, schema, mockDataStore } from "@/lib/db";
+import { db, schema, mockDataStore, DbTransaction } from "@/lib/db";
+import type { OrderRecord } from "@/lib/mock/mock-store";
+import type { UserSeed } from "@/lib/mock/seed-data";
 import {
   Order,
   NewOrder,
@@ -34,6 +36,23 @@ export interface OrderWithRelations extends Order {
   items: (OrderItem & { product?: Product })[];
   user?: User;
   department?: Department;
+}
+
+function normalizeMockOrder(order: OrderRecord): Order {
+  return {
+    ...order,
+    idempotencyKey: order.idempotencyKey ?? null,
+  };
+}
+
+function normalizeMockUser(user: UserSeed): User {
+  return {
+    ...user,
+    passwordHash: user.passwordHash ?? null,
+    sessionVersion: user.sessionVersion ?? 1,
+    failedLoginAttempts: user.failedLoginAttempts ?? 0,
+    lockedUntil: user.lockedUntil ?? null,
+  };
 }
 
 function generateOrderNumber(): string {
@@ -87,13 +106,13 @@ export interface IOrderRepository {
   createOrderRecord(
     orderData: Omit<NewOrder, "id" | "orderNumber" | "createdAt" | "updatedAt">,
     itemsData: Omit<NewOrderItem, "id" | "orderId" | "createdAt">[],
-    tx?: any
+    tx?: DbTransaction
   ): Promise<{ order: Order; items: OrderItem[] }>;
-  findByIdWithItems(orderId: string, tx?: any): Promise<OrderWithRelations | null>;
+  findByIdWithItems(orderId: string, tx?: DbTransaction): Promise<OrderWithRelations | null>;
   findByUserAndIdempotencyKey(
     userId: string,
     idempotencyKey: string,
-    tx?: any
+    tx?: DbTransaction
   ): Promise<(Order & { itemsCount: number }) | null>;
   listByUserId(userId: string, options?: { limit?: number; offset?: number }): Promise<Order[]>;
   listPendingApprovals(departmentId?: string, options?: { limit?: number; offset?: number }): Promise<EnrichedOrder[]>;
@@ -103,36 +122,48 @@ export interface IOrderRepository {
     status: Order["status"],
     approvedByUserId?: string | null,
     rejectionReason?: string | null,
-    tx?: any
+    tx?: DbTransaction
   ): Promise<Order>;
   updatePendingStatusAtomically(
     orderId: string,
     status: Extract<Order["status"], "APPROVED" | "REJECTED" | "CANCELLED">,
     approvedByUserId?: string | null,
     rejectionReason?: string | null,
-    tx?: any
+    tx?: DbTransaction
   ): Promise<Order>;
-  cancelOrder(orderId: string, userId: string, tx?: any): Promise<Order>;
+  cancelOrder(orderId: string, userId: string, tx?: DbTransaction): Promise<Order>;
 }
 
 export class OrderRepository implements IOrderRepository {
   async createOrderRecord(
     orderData: Omit<NewOrder, "id" | "orderNumber" | "createdAt" | "updatedAt">,
     itemsData: Omit<NewOrderItem, "id" | "orderId" | "createdAt">[],
-    tx?: any
+    tx?: DbTransaction
   ): Promise<{ order: Order; items: OrderItem[] }> {
     if (isDatabaseMocked()) {
       const res = mockDataStore.createOrder(
-        orderData as any,
-        itemsData as any
+        {
+          userId: orderData.userId,
+          departmentId: orderData.departmentId,
+          totalCents: orderData.totalCents,
+          status: orderData.status ?? "PENDING_APPROVAL",
+          approvedByUserId: orderData.approvedByUserId ?? null,
+          rejectionReason: orderData.rejectionReason ?? null,
+          notes: orderData.notes ?? null,
+          idempotencyKey: orderData.idempotencyKey ?? null,
+        },
+        itemsData.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          unitPriceCents: item.unitPriceCents,
+        }))
       );
       return {
-        order: res.order as unknown as Order,
-        items: res.items as unknown as OrderItem[],
+        order: normalizeMockOrder(res.order),
+        items: res.items,
       };
     }
 
-    const client = tx || db;
     const maxAttempts = 5;
     let createdOrder: Order | undefined;
 
@@ -147,7 +178,7 @@ export class OrderRepository implements IOrderRepository {
       try {
         if (tx) {
           // Nested savepoint prevents a 23505 on order_number from aborting the outer tx (25P02)
-          const [inserted] = await tx.transaction(async (sp: any) => {
+          const [inserted] = await tx.transaction(async (sp) => {
             return await sp
               .insert(schema.orders)
               .values(valuesToInsert)
@@ -155,7 +186,7 @@ export class OrderRepository implements IOrderRepository {
           });
           createdOrder = inserted;
         } else {
-          const [inserted] = await client
+          const [inserted] = await db
             .insert(schema.orders)
             .values(valuesToInsert)
             .returning();
@@ -179,10 +210,15 @@ export class OrderRepository implements IOrderRepository {
       orderId: createdOrder.id,
     }));
 
-    const createdItems = await client
-      .insert(schema.orderItems)
-      .values(lineItemsToInsert)
-      .returning();
+    const createdItems = tx
+      ? await tx
+          .insert(schema.orderItems)
+          .values(lineItemsToInsert)
+          .returning()
+      : await db
+          .insert(schema.orderItems)
+          .values(lineItemsToInsert)
+          .returning();
 
     return { order: createdOrder, items: createdItems };
   }
@@ -190,7 +226,7 @@ export class OrderRepository implements IOrderRepository {
   async findByUserAndIdempotencyKey(
     userId: string,
     idempotencyKey: string,
-    tx?: any
+    tx?: DbTransaction
   ): Promise<(Order & { itemsCount: number }) | null> {
     if (!idempotencyKey) return null;
 
@@ -206,28 +242,31 @@ export class OrderRepository implements IOrderRepository {
         (normalized !== userId
           ? mockDataStore.findOrderByUserAndIdempotencyKey(userId, idempotencyKey)
           : null);
-      return found ? (found as unknown as Order & { itemsCount: number }) : null;
+      return found
+        ? { ...normalizeMockOrder(found), itemsCount: found.itemsCount }
+        : null;
     }
 
     const validUserId = normalizeUserUuid(userId);
-    const client = tx || db;
-    const [order] = await client
-      .select()
-      .from(schema.orders)
-      .where(
-        and(
-          eq(schema.orders.userId, validUserId),
-          eq(schema.orders.idempotencyKey, idempotencyKey)
-        )
-      )
-      .limit(1);
+    const idempWhere = and(
+      eq(schema.orders.userId, validUserId),
+      eq(schema.orders.idempotencyKey, idempotencyKey)
+    );
+    const [order] = tx
+      ? await tx.select().from(schema.orders).where(idempWhere).limit(1)
+      : await db.select().from(schema.orders).where(idempWhere).limit(1);
 
     if (!order) return null;
 
-    const countRows = await client
-      .select({ count: sql<number>`count(*)` })
-      .from(schema.orderItems)
-      .where(eq(schema.orderItems.orderId, order.id));
+    const countRows = tx
+      ? await tx
+          .select({ count: sql<number>`count(*)` })
+          .from(schema.orderItems)
+          .where(eq(schema.orderItems.orderId, order.id))
+      : await db
+          .select({ count: sql<number>`count(*)` })
+          .from(schema.orderItems)
+          .where(eq(schema.orderItems.orderId, order.id));
 
     return {
       ...order,
@@ -235,41 +274,71 @@ export class OrderRepository implements IOrderRepository {
     };
   }
 
-  async findByIdWithItems(orderId: string, tx?: any): Promise<OrderWithRelations | null> {
+  async findByIdWithItems(orderId: string, tx?: DbTransaction): Promise<OrderWithRelations | null> {
     if (isDatabaseMocked()) {
-      return (mockDataStore.getOrderById(orderId) as unknown as OrderWithRelations) ?? null;
+      const detailed = mockDataStore.getOrderById(orderId);
+      if (!detailed) return null;
+      return {
+        ...normalizeMockOrder(detailed),
+        items: detailed.items,
+        user: detailed.user ? normalizeMockUser(detailed.user) : undefined,
+        department: detailed.department,
+      };
     }
 
-    const client = tx || db;
-    const [order] = await client
-      .select()
-      .from(schema.orders)
-      .where(eq(schema.orders.id, orderId))
-      .limit(1);
+    const [order] = tx
+      ? await tx
+          .select()
+          .from(schema.orders)
+          .where(eq(schema.orders.id, orderId))
+          .limit(1)
+      : await db
+          .select()
+          .from(schema.orders)
+          .where(eq(schema.orders.id, orderId))
+          .limit(1);
 
     if (!order) return null;
 
-    const items = await client
-      .select()
-      .from(schema.orderItems)
-      .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
-      .where(eq(schema.orderItems.orderId, orderId));
+    const items = tx
+      ? await tx
+          .select()
+          .from(schema.orderItems)
+          .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+          .where(eq(schema.orderItems.orderId, orderId))
+      : await db
+          .select()
+          .from(schema.orderItems)
+          .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+          .where(eq(schema.orderItems.orderId, orderId));
 
-    const [user] = await client
-      .select()
-      .from(schema.users)
-      .where(eq(schema.users.id, order.userId))
-      .limit(1);
+    const [user] = tx
+      ? await tx
+          .select()
+          .from(schema.users)
+          .where(eq(schema.users.id, order.userId))
+          .limit(1)
+      : await db
+          .select()
+          .from(schema.users)
+          .where(eq(schema.users.id, order.userId))
+          .limit(1);
 
-    const [department] = await client
-      .select()
-      .from(schema.departments)
-      .where(eq(schema.departments.id, order.departmentId))
-      .limit(1);
+    const [department] = tx
+      ? await tx
+          .select()
+          .from(schema.departments)
+          .where(eq(schema.departments.id, order.departmentId))
+          .limit(1)
+      : await db
+          .select()
+          .from(schema.departments)
+          .where(eq(schema.departments.id, order.departmentId))
+          .limit(1);
 
     return {
       ...order,
-      items: items.map((row: any) => ({
+      items: items.map((row) => ({
         ...row.order_items,
         product: row.products ?? undefined,
       })),
@@ -285,7 +354,7 @@ export class OrderRepository implements IOrderRepository {
         limit: options?.limit,
         offset: options?.offset,
       });
-      return orders as unknown as Order[];
+      return orders.map(normalizeMockOrder);
     }
 
     const validUserId = normalizeUserUuid(userId);
@@ -370,10 +439,10 @@ export class OrderRepository implements IOrderRepository {
         const enrichedItems: EnrichedOrderItem[] = (detailed?.items ?? []).map((it) => ({
           ...it,
           productName: it.product?.name || it.productId,
-          product: it.product as unknown as Product | undefined,
+          product: it.product,
         }));
         return {
-          ...(o as unknown as Order),
+          ...normalizeMockOrder(o),
           notes: o.notes ?? null,
           items: enrichedItems,
           userName: detailed?.user?.name || detailed?.user?.email || o.userId,
@@ -412,10 +481,10 @@ export class OrderRepository implements IOrderRepository {
         const enrichedItems: EnrichedOrderItem[] = (detailed?.items ?? []).map((it) => ({
           ...it,
           productName: it.product?.name || it.productId,
-          product: it.product as unknown as Product | undefined,
+          product: it.product,
         }));
         return {
-          ...(o as unknown as Order),
+          ...normalizeMockOrder(o),
           notes: o.notes ?? null,
           items: enrichedItems,
           userName: detailed?.user?.name || detailed?.user?.email || o.userId,
@@ -447,18 +516,19 @@ export class OrderRepository implements IOrderRepository {
     status: Order["status"],
     approvedByUserId?: string | null,
     rejectionReason?: string | null,
-    tx?: any
+    tx?: DbTransaction
   ): Promise<Order> {
     if (isDatabaseMocked()) {
-      return mockDataStore.updateOrderStatus(
-        orderId,
-        status,
-        approvedByUserId ?? undefined,
-        rejectionReason ?? undefined
-      ) as unknown as Order;
+      return normalizeMockOrder(
+        mockDataStore.updateOrderStatus(
+          orderId,
+          status,
+          approvedByUserId ?? undefined,
+          rejectionReason ?? undefined
+        )
+      );
     }
 
-    const client = tx || db;
     const updatePayload: Partial<NewOrder> = {
       status,
       updatedAt: new Date(),
@@ -471,11 +541,17 @@ export class OrderRepository implements IOrderRepository {
       updatePayload.rejectionReason = rejectionReason;
     }
 
-    const [updated] = await client
-      .update(schema.orders)
-      .set(updatePayload)
-      .where(eq(schema.orders.id, orderId))
-      .returning();
+    const [updated] = tx
+      ? await tx
+          .update(schema.orders)
+          .set(updatePayload)
+          .where(eq(schema.orders.id, orderId))
+          .returning()
+      : await db
+          .update(schema.orders)
+          .set(updatePayload)
+          .where(eq(schema.orders.id, orderId))
+          .returning();
 
     if (!updated) {
       throw new Error(`Order not found: ${orderId}`);
@@ -489,7 +565,7 @@ export class OrderRepository implements IOrderRepository {
     status: Extract<Order["status"], "APPROVED" | "REJECTED" | "CANCELLED">,
     approvedByUserId?: string | null,
     rejectionReason?: string | null,
-    tx?: any
+    tx?: DbTransaction
   ): Promise<Order> {
     if (isDatabaseMocked()) {
       const existing = mockDataStore.getOrderById(orderId);
@@ -505,15 +581,16 @@ export class OrderRepository implements IOrderRepository {
         conflictErr.statusCode = 409;
         throw conflictErr;
       }
-      return mockDataStore.updateOrderStatus(
-        orderId,
-        status,
-        approvedByUserId ?? null,
-        rejectionReason ?? null
-      ) as unknown as Order;
+      return normalizeMockOrder(
+        mockDataStore.updateOrderStatus(
+          orderId,
+          status,
+          approvedByUserId ?? null,
+          rejectionReason ?? null
+        )
+      );
     }
 
-    const client = tx || db;
     const updatePayload: Partial<NewOrder> = {
       status,
       updatedAt: new Date(),
@@ -525,11 +602,21 @@ export class OrderRepository implements IOrderRepository {
       updatePayload.rejectionReason = rejectionReason;
     }
 
-    const [updated] = await client
-      .update(schema.orders)
-      .set(updatePayload)
-      .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, "PENDING_APPROVAL")))
-      .returning();
+    const pendingWhere = and(
+      eq(schema.orders.id, orderId),
+      eq(schema.orders.status, "PENDING_APPROVAL")
+    );
+    const [updated] = tx
+      ? await tx
+          .update(schema.orders)
+          .set(updatePayload)
+          .where(pendingWhere)
+          .returning()
+      : await db
+          .update(schema.orders)
+          .set(updatePayload)
+          .where(pendingWhere)
+          .returning();
 
     if (!updated) {
       const conflictErr = new Error(`Order ${orderId} was already resolved or does not exist`) as Error & { statusCode?: number };
@@ -541,7 +628,7 @@ export class OrderRepository implements IOrderRepository {
     return updated;
   }
 
-  async cancelOrder(orderId: string, userId: string, tx?: any): Promise<Order> {
+  async cancelOrder(orderId: string, userId: string, tx?: DbTransaction): Promise<Order> {
     if (!userId || !userId.trim()) {
       throw new Error("Unauthorized: User ID is required");
     }

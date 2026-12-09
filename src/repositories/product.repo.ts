@@ -4,8 +4,9 @@
  */
 
 import { asc, desc, eq, and, ilike, or, inArray, sql, SQL } from "drizzle-orm";
-import { db, schema, mockDataStore } from "@/lib/db";
+import { db, schema, mockDataStore, DbTransaction } from "@/lib/db";
 import { Product, NewProduct } from "@/lib/db/schema";
+import { ProductSeed } from "@/lib/mock/seed-data";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { escapeLikePattern } from "@/lib/security/url";
 
@@ -20,31 +21,36 @@ export interface ListProductsOptions {
 }
 
 export interface IProductRepository {
-  findById(id: string, tx?: any): Promise<Product | null>;
+  findById(id: string, tx?: DbTransaction): Promise<Product | null>;
   listActive(options?: ListProductsOptions): Promise<{ products: Product[]; total: number }>;
-  updateStock(productId: string, delta: number, tx?: any): Promise<Product>;
-  setAbsoluteStock(productId: string, newStock: number, tx?: any): Promise<Product>;
+  updateStock(productId: string, delta: number, tx?: DbTransaction): Promise<Product>;
+  setAbsoluteStock(productId: string, newStock: number, tx?: DbTransaction): Promise<Product>;
   search(query: string, options?: { limit?: number; offset?: number }): Promise<Product[]>;
   filterByCategory(categoryId: string, options?: { limit?: number; offset?: number }): Promise<Product[]>;
-  batchFindByIds(productIds: string[], sortAscending?: boolean, tx?: any): Promise<Product[]>;
+  batchFindByIds(productIds: string[], sortAscending?: boolean, tx?: DbTransaction): Promise<Product[]>;
   findLowStockProducts(): Promise<Product[]>;
-  create(product: Omit<NewProduct, "id" | "createdAt" | "updatedAt">, tx?: any): Promise<Product>;
-  update(id: string, data: Partial<NewProduct>, tx?: any): Promise<Product>;
-  delete(id: string, tx?: any): Promise<boolean>;
+  create(product: Omit<NewProduct, "id" | "createdAt" | "updatedAt">, tx?: DbTransaction): Promise<Product>;
+  update(id: string, data: Partial<NewProduct>, tx?: DbTransaction): Promise<Product>;
+  delete(id: string, tx?: DbTransaction): Promise<boolean>;
 }
 
 export class ProductRepository implements IProductRepository {
-  async findById(id: string, tx?: any): Promise<Product | null> {
+  async findById(id: string, tx?: DbTransaction): Promise<Product | null> {
     if (isDatabaseMocked()) {
-      return (mockDataStore.getProductById(id) as unknown as Product) ?? null;
+      return mockDataStore.getProductById(id);
     }
 
-    const client = tx || db;
-    const rows = await client
-      .select()
-      .from(schema.products)
-      .where(eq(schema.products.id, id))
-      .limit(1);
+    const rows = tx
+      ? await tx
+          .select()
+          .from(schema.products)
+          .where(eq(schema.products.id, id))
+          .limit(1)
+      : await db
+          .select()
+          .from(schema.products)
+          .where(eq(schema.products.id, id))
+          .limit(1);
 
     return rows[0] ?? null;
   }
@@ -53,7 +59,7 @@ export class ProductRepository implements IProductRepository {
     if (isDatabaseMocked()) {
       const result = mockDataStore.getProducts(options);
       return {
-        products: result.products as unknown as Product[],
+        products: result.products,
         total: result.total,
       };
     }
@@ -104,25 +110,22 @@ export class ProductRepository implements IProductRepository {
     return { products, total };
   }
 
-  async updateStock(productId: string, delta: number, tx?: any): Promise<Product> {
+  async updateStock(productId: string, delta: number, tx?: DbTransaction): Promise<Product> {
     if (isDatabaseMocked()) {
-      return mockDataStore.updateStock(productId, delta) as unknown as Product;
+      return mockDataStore.updateStock(productId, delta);
     }
 
-    const client = tx || db;
-    const rows = await client
-      .update(schema.products)
-      .set({
-        stockQuantity: sql`${schema.products.stockQuantity} + ${delta}`,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(schema.products.id, productId),
-          sql`${schema.products.stockQuantity} + ${delta} >= 0`
-        )
-      )
-      .returning();
+    const stockUpdate = {
+      stockQuantity: sql`${schema.products.stockQuantity} + ${delta}`,
+      updatedAt: new Date(),
+    };
+    const stockCondition = and(
+      eq(schema.products.id, productId),
+      sql`${schema.products.stockQuantity} + ${delta} >= 0`
+    );
+    const rows = tx
+      ? await tx.update(schema.products).set(stockUpdate).where(stockCondition).returning()
+      : await db.update(schema.products).set(stockUpdate).where(stockCondition).returning();
 
     if (!rows || rows.length === 0) {
       throw new Error(`INSUFFICIENT_STOCK: Could not adjust product ${productId} by delta ${delta}`);
@@ -131,22 +134,28 @@ export class ProductRepository implements IProductRepository {
     return rows[0];
   }
 
-  async setAbsoluteStock(productId: string, newStock: number, tx?: any): Promise<Product> {
+  async setAbsoluteStock(productId: string, newStock: number, tx?: DbTransaction): Promise<Product> {
     if (isDatabaseMocked()) {
       const p = mockDataStore.getProductById(productId);
       if (!p) throw new Error(`Product not found: ${productId}`);
-      return mockDataStore.updateProduct(productId, { stockQuantity: newStock }) as unknown as Product;
+      return mockDataStore.updateProduct(productId, { stockQuantity: newStock });
     }
 
-    const client = tx || db;
-    const rows = await client
-      .update(schema.products)
-      .set({
-        stockQuantity: newStock,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.products.id, productId))
-      .returning();
+    const setValues = {
+      stockQuantity: newStock,
+      updatedAt: new Date(),
+    };
+    const rows = tx
+      ? await tx
+          .update(schema.products)
+          .set(setValues)
+          .where(eq(schema.products.id, productId))
+          .returning()
+      : await db
+          .update(schema.products)
+          .set(setValues)
+          .where(eq(schema.products.id, productId))
+          .returning();
 
     if (!rows || rows.length === 0) {
       throw new Error(`Product not found: ${productId}`);
@@ -158,7 +167,7 @@ export class ProductRepository implements IProductRepository {
   async search(query: string, options?: { limit?: number; offset?: number }): Promise<Product[]> {
     if (isDatabaseMocked()) {
       const result = mockDataStore.getProducts({ search: query, limit: options?.limit, offset: options?.offset });
-      return result.products as unknown as Product[];
+      return result.products;
     }
 
     if (!query || query.trim() === "") {
@@ -196,7 +205,7 @@ export class ProductRepository implements IProductRepository {
     return result.products;
   }
 
-  async batchFindByIds(productIds: string[], sortAscending = true, tx?: any): Promise<Product[]> {
+  async batchFindByIds(productIds: string[], sortAscending = true, tx?: DbTransaction): Promise<Product[]> {
     if (productIds.length === 0) return [];
 
     // Deduplicate and sort IDs deterministically to prevent PostgreSQL deadlocks
@@ -209,12 +218,10 @@ export class ProductRepository implements IProductRepository {
       const products: Product[] = [];
       for (const id of uniqueIds) {
         const p = mockDataStore.getProductById(id);
-        if (p) products.push(p as unknown as Product);
+        if (p) products.push(p);
       }
       return products;
     }
-
-    const client = tx || db;
 
     if (tx) {
       // Enforce transaction timeouts before row lock acquisition
@@ -228,7 +235,7 @@ export class ProductRepository implements IProductRepository {
         .for("update");
     }
 
-    return await client
+    return await db
       .select()
       .from(schema.products)
       .where(inArray(schema.products.id, uniqueIds))
@@ -240,27 +247,55 @@ export class ProductRepository implements IProductRepository {
     return result.products;
   }
 
-  async create(product: Omit<NewProduct, "id" | "createdAt" | "updatedAt">, tx?: any): Promise<Product> {
+  async create(product: Omit<NewProduct, "id" | "createdAt" | "updatedAt">, tx?: DbTransaction): Promise<Product> {
     if (isDatabaseMocked()) {
-      return mockDataStore.createProduct(product as any) as unknown as Product;
+      return mockDataStore.createProduct({
+        name: product.name,
+        description: product.description ?? "",
+        sku: product.sku ?? "",
+        priceCents: product.priceCents,
+        stockQuantity: product.stockQuantity ?? 0,
+        lowStockThreshold: product.lowStockThreshold ?? 5,
+        categoryId: product.categoryId,
+        imageUrl: product.imageUrl ?? null,
+        isActive: product.isActive ?? true,
+      });
     }
 
-    const client = tx || db;
-    const rows = await client.insert(schema.products).values(product).returning();
+    const rows = tx
+      ? await tx.insert(schema.products).values(product).returning()
+      : await db.insert(schema.products).values(product).returning();
     return rows[0];
   }
 
-  async update(id: string, data: Partial<NewProduct>, tx?: any): Promise<Product> {
+  async update(id: string, data: Partial<NewProduct>, tx?: DbTransaction): Promise<Product> {
     if (isDatabaseMocked()) {
-      return mockDataStore.updateProduct(id, data as any) as unknown as Product;
+      const mockPatch: Partial<ProductSeed> = {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.description !== undefined ? { description: data.description ?? "" } : {}),
+        ...(data.sku !== undefined ? { sku: data.sku ?? "" } : {}),
+        ...(data.priceCents !== undefined ? { priceCents: data.priceCents } : {}),
+        ...(data.stockQuantity !== undefined ? { stockQuantity: data.stockQuantity } : {}),
+        ...(data.lowStockThreshold !== undefined ? { lowStockThreshold: data.lowStockThreshold } : {}),
+        ...(data.categoryId !== undefined ? { categoryId: data.categoryId } : {}),
+        ...(data.imageUrl !== undefined ? { imageUrl: data.imageUrl } : {}),
+        ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+      };
+      return mockDataStore.updateProduct(id, mockPatch);
     }
 
-    const client = tx || db;
-    const rows = await client
-      .update(schema.products)
-      .set({ ...data, updatedAt: new Date() })
-      .where(eq(schema.products.id, id))
-      .returning();
+    const setValues = { ...data, updatedAt: new Date() };
+    const rows = tx
+      ? await tx
+          .update(schema.products)
+          .set(setValues)
+          .where(eq(schema.products.id, id))
+          .returning()
+      : await db
+          .update(schema.products)
+          .set(setValues)
+          .where(eq(schema.products.id, id))
+          .returning();
 
     if (!rows || rows.length === 0) {
       throw new Error(`Product not found: ${id}`);
@@ -269,16 +304,20 @@ export class ProductRepository implements IProductRepository {
     return rows[0];
   }
 
-  async delete(id: string, tx?: any): Promise<boolean> {
+  async delete(id: string, tx?: DbTransaction): Promise<boolean> {
     if (isDatabaseMocked()) {
       return mockDataStore.deleteProduct(id);
     }
 
-    const client = tx || db;
-    const rows = await client
-      .delete(schema.products)
-      .where(eq(schema.products.id, id))
-      .returning();
+    const rows = tx
+      ? await tx
+          .delete(schema.products)
+          .where(eq(schema.products.id, id))
+          .returning()
+      : await db
+          .delete(schema.products)
+          .where(eq(schema.products.id, id))
+          .returning();
 
     return rows.length > 0;
   }

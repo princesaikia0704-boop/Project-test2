@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { orderRepo } from "@/repositories/order.repo";
 import { createOrderWithACID } from "@/services/order.service";
-import { txDb } from "@/lib/db";
+import { txDb, DbTransaction } from "@/lib/db";
 
 function makeDrizzleQueryError(opts: {
   constraint: string;
@@ -102,7 +102,7 @@ describe("Drizzle 0.36 Error Classification Regressions", () => {
           totalPriceCents: 7000,
         },
       ],
-      fakeTx
+      fakeTx as unknown as DbTransaction
     );
 
     expect(insertAttempts).toBe(2);

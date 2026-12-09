@@ -18,7 +18,7 @@ export interface ICategoryRepository {
 export class CategoryRepository implements ICategoryRepository {
   async listCategories(filter?: { isActive?: boolean }): Promise<Category[]> {
     if (isDatabaseMocked()) {
-      return mockDataStore.getCategories(filter) as unknown as Category[];
+      return mockDataStore.getCategories(filter);
     }
 
     const query = db.select().from(schema.categories);
@@ -32,7 +32,7 @@ export class CategoryRepository implements ICategoryRepository {
 
   async findById(id: string): Promise<Category | null> {
     if (isDatabaseMocked()) {
-      return (mockDataStore.getCategoryById(id) as unknown as Category) ?? null;
+      return mockDataStore.getCategoryById(id);
     }
 
     const rows = await db
@@ -46,7 +46,13 @@ export class CategoryRepository implements ICategoryRepository {
 
   async createCategory(data: Omit<NewCategory, "id" | "createdAt" | "updatedAt">): Promise<Category> {
     if (isDatabaseMocked()) {
-      return mockDataStore.createCategory(data as any) as unknown as Category;
+      return mockDataStore.createCategory({
+        name: data.name,
+        slug: data.slug,
+        parentId: data.parentId ?? null,
+        isActive: data.isActive ?? true,
+        sortOrder: data.sortOrder ?? 0,
+      });
     }
 
     const [created] = await db.insert(schema.categories).values(data).returning();
@@ -55,7 +61,7 @@ export class CategoryRepository implements ICategoryRepository {
 
   async updateCategory(id: string, data: Partial<NewCategory>): Promise<Category> {
     if (isDatabaseMocked()) {
-      return mockDataStore.updateCategory(id, data as any) as unknown as Category;
+      return mockDataStore.updateCategory(id, data);
     }
 
     const [updated] = await db

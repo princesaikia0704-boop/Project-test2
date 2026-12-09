@@ -123,6 +123,10 @@ function initializeDatabase() {
 
 const instances = initializeDatabase();
 
+export type DbTransaction = Parameters<
+  Parameters<NeonDatabase<typeof schema>["transaction"]>[0]
+>[0];
+
 export const db = instances.db;
 export const txDb = instances.txDb;
 export const pool = instances.pool;

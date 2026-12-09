@@ -4,88 +4,115 @@
  */
 
 import { eq } from "drizzle-orm";
-import { db, schema, mockDataStore } from "@/lib/db";
+import { db, schema, mockDataStore, DbTransaction } from "@/lib/db";
 import { StoreSettings } from "@/lib/db/schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 
 export interface IConfigRepository {
-  getStoreSettings(tx?: any): Promise<StoreSettings>;
+  getStoreSettings(tx?: DbTransaction): Promise<StoreSettings>;
   updateStoreSettings(
     data: Partial<Omit<StoreSettings, "id" | "updatedAt">>,
-    tx?: any
+    tx?: DbTransaction
   ): Promise<StoreSettings>;
 }
 
 export class ConfigRepository implements IConfigRepository {
-  async getStoreSettings(tx?: any): Promise<StoreSettings> {
+  async getStoreSettings(tx?: DbTransaction): Promise<StoreSettings> {
     if (isDatabaseMocked()) {
-      return mockDataStore.getStoreSettings() as unknown as StoreSettings;
+      return mockDataStore.getStoreSettings();
     }
 
-    const client = tx || db;
-    const rows = await client
-      .select()
-      .from(schema.storeSettings)
-      .where(eq(schema.storeSettings.id, 1))
-      .limit(1);
+    const rows = tx
+      ? await tx
+          .select()
+          .from(schema.storeSettings)
+          .where(eq(schema.storeSettings.id, 1))
+          .limit(1)
+      : await db
+          .select()
+          .from(schema.storeSettings)
+          .where(eq(schema.storeSettings.id, 1))
+          .limit(1);
 
     if (rows.length > 0) {
       return rows[0];
     }
 
     // Initialize singleton default row if not found
-    const [seeded] = await client
-      .insert(schema.storeSettings)
-      .values({
-        id: 1,
-        autoApproveLimitCents: 10000,
-        companyName: "Office Store",
-        primaryColor: "#0F172A",
-        currency: "INR",
-      })
-      .onConflictDoNothing()
-      .returning();
+    const defaultSettings = {
+      id: 1,
+      autoApproveLimitCents: 10000,
+      companyName: "Office Store",
+      primaryColor: "#0F172A",
+      currency: "INR",
+    };
+    const [seeded] = tx
+      ? await tx
+          .insert(schema.storeSettings)
+          .values(defaultSettings)
+          .onConflictDoNothing()
+          .returning()
+      : await db
+          .insert(schema.storeSettings)
+          .values(defaultSettings)
+          .onConflictDoNothing()
+          .returning();
 
     if (seeded) return seeded;
 
-    const [existing] = await client
-      .select()
-      .from(schema.storeSettings)
-      .where(eq(schema.storeSettings.id, 1))
-      .limit(1);
+    const [existing] = tx
+      ? await tx
+          .select()
+          .from(schema.storeSettings)
+          .where(eq(schema.storeSettings.id, 1))
+          .limit(1)
+      : await db
+          .select()
+          .from(schema.storeSettings)
+          .where(eq(schema.storeSettings.id, 1))
+          .limit(1);
 
     return existing;
   }
 
   async updateStoreSettings(
     data: Partial<Omit<StoreSettings, "id" | "updatedAt">>,
-    tx?: any
+    tx?: DbTransaction
   ): Promise<StoreSettings> {
     if (isDatabaseMocked()) {
-      return mockDataStore.updateStoreSettings(data as any) as unknown as StoreSettings;
+      return mockDataStore.updateStoreSettings(data);
     }
 
-    const client = tx || db;
-    const [updated] = await client
-      .update(schema.storeSettings)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.storeSettings.id, 1))
-      .returning();
+    const setValues = {
+      ...data,
+      updatedAt: new Date(),
+    };
+    const [updated] = tx
+      ? await tx
+          .update(schema.storeSettings)
+          .set(setValues)
+          .where(eq(schema.storeSettings.id, 1))
+          .returning()
+      : await db
+          .update(schema.storeSettings)
+          .set(setValues)
+          .where(eq(schema.storeSettings.id, 1))
+          .returning();
 
     if (!updated) {
       // Ensure row exists
       await this.getStoreSettings(tx);
-      const [reAttempt] = await client
-        .update(schema.storeSettings)
-        .set({
-          ...data,
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.storeSettings.id, 1))
-        .returning();
+      const [reAttempt] = tx
+        ? await tx
+            .update(schema.storeSettings)
+            .set(setValues)
+            .where(eq(schema.storeSettings.id, 1))
+            .returning()
+        : await db
+            .update(schema.storeSettings)
+            .set(setValues)
+            .where(eq(schema.storeSettings.id, 1))
+            .returning();
       return reAttempt;
     }
 

@@ -4,7 +4,7 @@
  */
 
 import { desc, eq, and, gte, lte, sql, SQL } from "drizzle-orm";
-import { db, schema, mockDataStore } from "@/lib/db";
+import { db, schema, mockDataStore, DbTransaction } from "@/lib/db";
 import { AuditLog, NewAuditLog } from "@/lib/db/schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { normalizeUserUuid } from "@/lib/utils";
@@ -26,18 +26,31 @@ export interface AuditLogWithAdmin extends AuditLog {
 }
 
 export interface IAuditRepository {
-  record(entry: Omit<NewAuditLog, "id" | "createdAt">, tx?: any): Promise<AuditLog>;
+  record(entry: Omit<NewAuditLog, "id" | "createdAt">, tx?: DbTransaction): Promise<AuditLog>;
   listLogs(filter?: ListAuditLogsFilter): Promise<AuditLogWithAdmin[]>;
   listLogsWithCount(filter?: ListAuditLogsFilter): Promise<{ logs: AuditLogWithAdmin[]; total: number }>;
 }
 
 export class AuditRepository implements IAuditRepository {
-  async record(entry: Omit<NewAuditLog, "id" | "createdAt">, tx?: any): Promise<AuditLog> {
+  async record(entry: Omit<NewAuditLog, "id" | "createdAt">, tx?: DbTransaction): Promise<AuditLog> {
     if (isDatabaseMocked()) {
-      return mockDataStore.addAuditLog(entry as any) as unknown as AuditLog;
+      const created = mockDataStore.addAuditLog({
+        adminUserId: entry.adminUserId ?? null,
+        action: entry.action,
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        oldValue: entry.oldValue ?? null,
+        newValue: entry.newValue ?? null,
+        ipAddress: entry.ipAddress ?? null,
+        userAgent: entry.userAgent ?? null,
+      });
+      return {
+        ...created,
+        ipAddress: created.ipAddress ?? null,
+        userAgent: created.userAgent ?? null,
+      };
     }
 
-    const client = tx || db;
     let safeAdminUserId: string | null = null;
     if (entry.adminUserId && entry.adminUserId !== "system") {
       try {
@@ -50,7 +63,9 @@ export class AuditRepository implements IAuditRepository {
       ...entry,
       adminUserId: safeAdminUserId,
     };
-    const [created] = await client.insert(schema.auditLogs).values(normalizedEntry).returning();
+    const [created] = tx
+      ? await tx.insert(schema.auditLogs).values(normalizedEntry).returning()
+      : await db.insert(schema.auditLogs).values(normalizedEntry).returning();
     return created;
   }
 
@@ -63,11 +78,13 @@ export class AuditRepository implements IAuditRepository {
     filter?: ListAuditLogsFilter
   ): Promise<{ logs: AuditLogWithAdmin[]; total: number }> {
     if (isDatabaseMocked()) {
-      const rawLogs = mockDataStore.getAuditLogs(filter) as unknown as AuditLog[];
+      const rawLogs = mockDataStore.getAuditLogs(filter);
       const logs: AuditLogWithAdmin[] = rawLogs.map((log) => {
         const user = log.adminUserId ? mockDataStore.findUserById(log.adminUserId) : null;
         return {
           ...log,
+          ipAddress: log.ipAddress ?? null,
+          userAgent: log.userAgent ?? null,
           adminUserName: user ? user.name || user.email || null : null,
           adminUserEmail: user?.email || null,
         };

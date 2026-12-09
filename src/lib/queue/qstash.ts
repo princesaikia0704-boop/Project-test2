@@ -16,7 +16,7 @@ export interface QStashPublishOptions {
 
 export interface QStashRawPublishOptions {
   url: string;
-  body?: BodyInit;
+  body?: string;
   headers?: Record<string, string>;
   delay?: number;
 }

@@ -15,6 +15,9 @@ export const GET = withApiReliability(
     const isPrivileged =
       authUser.role === "ADMIN" || authUser.role === "MANAGER";
 
+    const effectiveAlertMode: "instant" | "none" =
+      settings.approvalAlertMode === "none" ? "none" : "instant";
+
     const config = {
       company_name: settings.companyName ?? "Corporate Office Store",
       primary_color: settings.primaryColor ?? "#4F46E5",
@@ -23,18 +26,17 @@ export const GET = withApiReliability(
         ? {
             auto_approve_limit_cents: settings.autoApproveLimitCents ?? 10000,
             notification_email: settings.notificationEmail ?? "",
-            approval_alert_mode: (settings.approvalAlertMode || "instant") as
-              | "instant"
-              | "daily"
-              | "none",
+            approval_alert_mode: effectiveAlertMode,
             low_stock_alerts_enabled: settings.lowStockAlertsEnabled ?? true,
-            weekly_digest_enabled: settings.weeklyDigestEnabled ?? true,
           }
         : {}),
     };
 
     const publicSettings = isPrivileged
-      ? settings
+      ? {
+          ...settings,
+          approvalAlertMode: effectiveAlertMode,
+        }
       : {
           id: settings.id,
           companyName: settings.companyName,
@@ -81,6 +83,11 @@ async function handleUpdateConfig(req: NextRequest) {
     );
   }
 
+  const rawApprovalMode =
+    body.approval_alert_mode !== undefined
+      ? body.approval_alert_mode
+      : body.approvalAlertMode;
+
   const normalizedInput = {
     autoApproveLimitCents:
       body.auto_approve_limit_cents !== undefined
@@ -97,17 +104,11 @@ async function handleUpdateConfig(req: NextRequest) {
         ? body.notification_email
         : body.notificationEmail,
     approvalAlertMode:
-      body.approval_alert_mode !== undefined
-        ? body.approval_alert_mode
-        : body.approvalAlertMode,
+      rawApprovalMode === "daily" ? "instant" : rawApprovalMode,
     lowStockAlertsEnabled:
       body.low_stock_alerts_enabled !== undefined
         ? body.low_stock_alerts_enabled
         : body.lowStockAlertsEnabled,
-    weeklyDigestEnabled:
-      body.weekly_digest_enabled !== undefined
-        ? body.weekly_digest_enabled
-        : body.weeklyDigestEnabled,
   };
 
   const parsed = updateStoreSettingsSchema.safeParse(normalizedInput);
@@ -128,18 +129,17 @@ async function handleUpdateConfig(req: NextRequest) {
       adminUserId: authUser.id,
     });
 
+    const effectiveAlertMode: "instant" | "none" =
+      updated.approvalAlertMode === "none" ? "none" : "instant";
+
     const config = {
       auto_approve_limit_cents: updated.autoApproveLimitCents ?? 10000,
       company_name: updated.companyName ?? "Corporate Office Store",
       primary_color: updated.primaryColor ?? "#4F46E5",
       logo_url: updated.logoUrl ?? "",
       notification_email: updated.notificationEmail ?? "",
-      approval_alert_mode: (updated.approvalAlertMode || "instant") as
-        | "instant"
-        | "daily"
-        | "none",
+      approval_alert_mode: effectiveAlertMode,
       low_stock_alerts_enabled: updated.lowStockAlertsEnabled ?? true,
-      weekly_digest_enabled: updated.weeklyDigestEnabled ?? true,
     };
 
     return NextResponse.json(

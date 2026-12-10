@@ -239,6 +239,7 @@ export const products = pgTable(
       table.categoryId,
       table.isActive
     ),
+    uniqueIndex("products_name_idx").on(table.name),
     uniqueIndex("products_sku_idx").on(table.sku),
     index("products_is_active_idx").on(table.isActive),
     index("products_stock_quantity_idx").on(table.stockQuantity),

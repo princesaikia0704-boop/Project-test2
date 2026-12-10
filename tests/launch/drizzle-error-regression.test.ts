@@ -27,7 +27,7 @@ describe("Drizzle 0.36 Error Classification Regressions", () => {
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
-    process.env.NODE_ENV = "test";
+    vi.stubEnv("NODE_ENV", "test");
     process.env.ENABLE_MOCK_SERVICES = "true";
     process.env.MOCK_DATABASE = "false";
   });
@@ -35,6 +35,7 @@ describe("Drizzle 0.36 Error Classification Regressions", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     process.env = { ...originalEnv };
+    vi.unstubAllEnvs();
   });
 
   it("retries orderNumber collision even when outer DrizzleQueryError SQL text contains idempotency_key", async () => {

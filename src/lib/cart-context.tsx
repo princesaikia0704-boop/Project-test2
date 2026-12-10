@@ -43,6 +43,15 @@ interface CartState {
 
 const CART_KEY_PREFIX = "office_store_cart_";
 
+function stripCartProductPricing(product: StorefrontProduct): StorefrontProduct {
+  const {
+    priceCents: _priceCents,
+    lowStockThreshold: _lowStockThreshold,
+    ...safeProduct
+  } = product;
+  return safeProduct;
+}
+
 function getCartStorageKey(userId: string): string {
   return `${CART_KEY_PREFIX}${userId}`;
 }
@@ -92,7 +101,7 @@ function parseStoredCart(raw: string | null): CartItem[] {
       if (!isValidStoredCartItem(entry)) continue;
       if (entry.product.stockQuantity <= 0) continue;
       validItems.push({
-        product: entry.product,
+        product: stripCartProductPricing(entry.product),
         quantity: Math.min(entry.quantity, entry.product.stockQuantity),
       });
     }
@@ -118,7 +127,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const transitionUser = useCallback((nextUserId: string | null) => {
     const previousUserId = activeUserIdRef.current;
     if (nextUserId === previousUserId) return;
-    if (previousUserId && nextUserId === null) {
+    if (previousUserId && nextUserId !== previousUserId) {
       try {
         localStorage.removeItem(getCartStorageKey(previousUserId));
       } catch {
@@ -228,24 +237,35 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (loadedKeyRef.current !== key) return;
 
     try {
-      localStorage.setItem(key, JSON.stringify(cartState.items));
+      if (cartState.items.length === 0) {
+        localStorage.removeItem(key);
+      } else {
+        const sanitized = cartState.items.map((item) => ({
+          product: stripCartProductPricing(item.product),
+          quantity: item.quantity,
+        }));
+        localStorage.setItem(key, JSON.stringify(sanitized));
+      }
     } catch {
       // Ignore storage quota/access errors
     }
   }, [cartState]);
 
   const addToCart = (product: StorefrontProduct, quantity = 1) => {
+    const safeProduct = stripCartProductPricing(product);
     setCartState((prev) => {
-      const existing = prev.items.find((item) => item.product.id === product.id);
+      const existing = prev.items.find((item) => item.product.id === safeProduct.id);
       if (existing) {
         const nextQty = Math.min(
           existing.quantity + quantity,
-          product.stockQuantity
+          safeProduct.stockQuantity
         );
         return {
           ...prev,
           items: prev.items.map((item) =>
-            item.product.id === product.id ? { ...item, quantity: nextQty } : item
+            item.product.id === safeProduct.id
+              ? { ...item, product: safeProduct, quantity: nextQty }
+              : item
           ),
         };
       }
@@ -253,7 +273,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         items: [
           ...prev.items,
-          { product, quantity: Math.min(quantity, Math.max(1, product.stockQuantity)) },
+          { product: safeProduct, quantity: Math.min(quantity, Math.max(1, safeProduct.stockQuantity)) },
         ],
       };
     });

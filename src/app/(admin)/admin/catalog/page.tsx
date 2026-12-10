@@ -5,6 +5,7 @@ import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import { useImageUpload } from "@/hooks/useImageUpload";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { CsvUploader } from "@/components/admin/CsvUploader";
 import { Product, Category } from "@/lib/db/schema";
 import {
   Search,
@@ -789,6 +790,22 @@ export default function CatalogPage() {
               </div>
             </div>
           )}
+
+          {/* Bulk CSV Inventory Import */}
+          <div className="bg-ui-card rounded-xl border border-ui-border p-5 shadow-sm space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-ui-ink">Bulk CSV Catalog Import</h2>
+              <p className="text-xs text-ui-muted mt-0.5">
+                Upload a CSV file with columns: <code className="font-mono">name, description, price, stock_quantity, category_slug, image_url</code> (whole number INR prices, no decimals).
+              </p>
+            </div>
+            <CsvUploader
+              enabled
+              onUploadComplete={() => {
+                void fetchProducts();
+              }}
+            />
+          </div>
         </div>
       )}
 

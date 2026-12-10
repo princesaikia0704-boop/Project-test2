@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { DynamicRuleBuilder } from "@/components/admin/DynamicRuleBuilder";
+import { sanitizeSafeUrl } from "@/lib/security/url";
 import {
   UI_THEME_PRESETS,
   DEFAULT_UI_THEME,
@@ -32,9 +33,32 @@ interface StoreConfig {
   primary_color?: string;
   logo_url: string;
   notification_email?: string;
-  approval_alert_mode?: "instant" | "daily" | "none";
+  approval_alert_mode?: "instant" | "none";
   low_stock_alerts_enabled?: boolean;
-  weekly_digest_enabled?: boolean;
+}
+
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or restricted context errors
+  }
+}
+
+function removeStorage(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore restricted storage context errors
+  }
 }
 
 type SettingsTab = "appearance" | "rules" | "notifications";
@@ -66,7 +90,7 @@ export default function SettingsPage() {
     type: "success" | "error";
     message: string;
   } | null>(null);
-  const [approvalEmailPref, setApprovalEmailPref] = useState<"instant" | "daily" | "none">("instant");
+  const [approvalEmailPref, setApprovalEmailPref] = useState<"instant" | "none">("instant");
   const [lowStockAlerts, setLowStockAlerts] = useState(true);
 
   // Detect authenticated role for page header badge
@@ -94,21 +118,21 @@ export default function SettingsPage() {
   // Initialize Theme from localStorage / DOM on mount
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const rawTheme = localStorage.getItem("app_theme");
+    const rawTheme = readStorage("app_theme");
     const savedTheme: ThemeMode = rawTheme === "dark" ? "dark" : "light";
     setTheme(savedTheme);
     if (rawTheme && rawTheme !== "light" && rawTheme !== "dark") {
-      localStorage.setItem("app_theme", "light");
+      writeStorage("app_theme", "light");
       document.documentElement.classList.remove("dark");
     }
 
-    const savedUiTheme = localStorage.getItem("app_ui_theme");
+    const savedUiTheme = readStorage("app_ui_theme");
     const resolvedUiTheme = isValidUiTheme(savedUiTheme) ? savedUiTheme : DEFAULT_UI_THEME;
     setUiTheme(resolvedUiTheme);
     applyUiThemeToDocument(resolvedUiTheme);
 
-    if (localStorage.getItem("app_primary_color")) {
-      localStorage.removeItem("app_primary_color");
+    if (readStorage("app_primary_color")) {
+      removeStorage("app_primary_color");
       const root = document.documentElement;
       ["--accent-500", "--accent-600", "--accent-700", "--accent-dark-fill", "--accent-dark-hover", "--accent-dark-text"].forEach(
         (prop) => root.style.removeProperty(prop)
@@ -118,7 +142,7 @@ export default function SettingsPage() {
       }
     }
 
-    const savedCompact = localStorage.getItem("app_compact") === "true";
+    const savedCompact = readStorage("app_compact") === "true";
     setCompactDensity(savedCompact);
     if (savedCompact) {
       document.documentElement.setAttribute("data-compact", "true");
@@ -129,14 +153,14 @@ export default function SettingsPage() {
 
   const handleUiThemeChange = (nextUiTheme: UiThemeId) => {
     setUiTheme(nextUiTheme);
-    localStorage.setItem("app_ui_theme", nextUiTheme);
+    writeStorage("app_ui_theme", nextUiTheme);
     applyUiThemeToDocument(nextUiTheme);
   };
 
   // Theme Switcher Handler
   const handleThemeChange = (newTheme: ThemeMode) => {
     setTheme(newTheme);
-    localStorage.setItem("app_theme", newTheme);
+    writeStorage("app_theme", newTheme);
 
     const root = document.documentElement;
     if (newTheme === "dark") {
@@ -149,7 +173,7 @@ export default function SettingsPage() {
   const handleCompactToggle = () => {
     const next = !compactDensity;
     setCompactDensity(next);
-    localStorage.setItem("app_compact", String(next));
+    writeStorage("app_compact", String(next));
     if (next) {
       document.documentElement.setAttribute("data-compact", "true");
     } else {
@@ -259,7 +283,7 @@ export default function SettingsPage() {
     }
   };
 
-  const handleApprovalEmailChange = async (val: "instant" | "daily" | "none") => {
+  const handleApprovalEmailChange = async (val: "instant" | "none") => {
     if (!isAdmin) return;
     const previous = approvalEmailPref;
     setApprovalEmailPref(val);
@@ -292,20 +316,22 @@ export default function SettingsPage() {
         const conf = data.config || null;
         setConfig(conf);
         if (conf?.company_name) {
-          localStorage.setItem("app_company_name", conf.company_name);
+          writeStorage("app_company_name", conf.company_name);
         }
         if (conf?.logo_url !== undefined) {
-          localStorage.setItem("app_logo_url", conf.logo_url);
+          const safeLogo = sanitizeSafeUrl(conf.logo_url, { allowDataImage: true }) || "";
+          writeStorage("app_logo_url", safeLogo);
         }
         if (typeof conf?.notification_email === "string") {
           setNotificationEmail(conf.notification_email);
         }
-        if (
+        if (conf?.approval_alert_mode === "none") {
+          setApprovalEmailPref("none");
+        } else if (
           conf?.approval_alert_mode === "instant" ||
-          conf?.approval_alert_mode === "daily" ||
-          conf?.approval_alert_mode === "none"
+          conf?.approval_alert_mode === "daily"
         ) {
-          setApprovalEmailPref(conf.approval_alert_mode);
+          setApprovalEmailPref("instant");
         }
         if (typeof conf?.low_stock_alerts_enabled === "boolean") {
           setLowStockAlerts(conf.low_stock_alerts_enabled);
@@ -342,11 +368,12 @@ export default function SettingsPage() {
 
         // Sync branding to localStorage and dispatch event for immediate live UI update
         if (updates.company_name) {
-          localStorage.setItem("app_company_name", updates.company_name);
+          writeStorage("app_company_name", updates.company_name);
           document.title = `${updates.company_name} — Corporate Supply Management`;
         }
         if (updates.logo_url !== undefined) {
-          localStorage.setItem("app_logo_url", updates.logo_url);
+          const safeLogo = sanitizeSafeUrl(updates.logo_url, { allowDataImage: true }) || "";
+          writeStorage("app_logo_url", safeLogo);
         }
         window.dispatchEvent(new Event("storage"));
 

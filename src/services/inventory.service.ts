@@ -71,8 +71,44 @@ export async function adjustProductStock(
     if (!Number.isInteger(input.delta)) {
       throw new DomainError("ValidationError", "Delta must be an integer", 400);
     }
+    const deltaValue = input.delta;
     try {
-      updatedProduct = await productRepo.updateStock(input.productId, input.delta);
+      if (isDatabaseMocked()) {
+        const txRes = await mockDataStore.transaction(async () => {
+          const saved = await productRepo.updateStock(input.productId, deltaValue);
+          const prevStock = saved.stockQuantity - deltaValue;
+          await auditRepo.record({
+            adminUserId: input.adminUserId ?? null,
+            action: "STOCK_ADJUST",
+            entityType: "PRODUCT",
+            entityId: input.productId,
+            oldValue: JSON.stringify({ stockQuantity: prevStock }),
+            newValue: JSON.stringify({ stockQuantity: saved.stockQuantity, reason: input.reason.trim() }),
+          });
+          return { saved, prevStock };
+        });
+        updatedProduct = txRes.saved;
+      } else {
+        const txRes = await txDb.transaction(async (tx) => {
+          await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
+          await tx.execute(sql`SET LOCAL statement_timeout = '5s';`);
+          const saved = await productRepo.updateStock(input.productId, deltaValue, tx);
+          const prevStock = saved.stockQuantity - deltaValue;
+          await auditRepo.record(
+            {
+              adminUserId: input.adminUserId ?? null,
+              action: "STOCK_ADJUST",
+              entityType: "PRODUCT",
+              entityId: input.productId,
+              oldValue: JSON.stringify({ stockQuantity: prevStock }),
+              newValue: JSON.stringify({ stockQuantity: saved.stockQuantity, reason: input.reason.trim() }),
+            },
+            tx
+          );
+          return { saved, prevStock };
+        });
+        updatedProduct = txRes.saved;
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("INSUFFICIENT_STOCK")) {
@@ -98,6 +134,14 @@ export async function adjustProductStock(
         }
         const prevStock = locked.stockQuantity;
         const saved = await productRepo.setAbsoluteStock(input.productId, targetStock);
+        await auditRepo.record({
+          adminUserId: input.adminUserId ?? null,
+          action: "STOCK_ADJUST",
+          entityType: "PRODUCT",
+          entityId: input.productId,
+          oldValue: JSON.stringify({ stockQuantity: prevStock }),
+          newValue: JSON.stringify({ stockQuantity: targetStock, reason: input.reason.trim() }),
+        });
         return { prevStock, saved };
       });
       oldStock = txRes.prevStock;
@@ -117,6 +161,17 @@ export async function adjustProductStock(
         }
         const prevStock = lockedProduct.stockQuantity;
         const saved = await productRepo.setAbsoluteStock(input.productId, targetStock, tx);
+        await auditRepo.record(
+          {
+            adminUserId: input.adminUserId ?? null,
+            action: "STOCK_ADJUST",
+            entityType: "PRODUCT",
+            entityId: input.productId,
+            oldValue: JSON.stringify({ stockQuantity: prevStock }),
+            newValue: JSON.stringify({ stockQuantity: targetStock, reason: input.reason.trim() }),
+          },
+          tx
+        );
         return { prevStock, saved };
       });
       oldStock = txRes.prevStock;
@@ -129,16 +184,6 @@ export async function adjustProductStock(
       400
     );
   }
-
-  // 4. Record Audit Log Entry
-  await auditRepo.record({
-    adminUserId: input.adminUserId ?? null,
-    action: "STOCK_ADJUST",
-    entityType: "PRODUCT",
-    entityId: input.productId,
-    oldValue: JSON.stringify({ stockQuantity: oldStock }),
-    newValue: JSON.stringify({ stockQuantity: targetStock, reason: input.reason.trim() }),
-  });
 
   const lowStockThreshold = updatedProduct.lowStockThreshold;
   const isLowStock = targetStock <= lowStockThreshold;

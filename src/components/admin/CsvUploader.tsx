@@ -37,7 +37,7 @@ const ACCEPTED_MIME_TYPES = [
 // ── Component ────────────────────────────────────────────────────────────────
 export const CsvUploader: React.FC<CsvUploaderProps> = ({
   onUploadComplete,
-  enabled = false,
+  enabled = true,
 }) => {
   const isDisabled = !enabled;
   const {

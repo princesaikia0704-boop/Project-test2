@@ -3,7 +3,7 @@
  * Transparent fallback to in-memory MockRedisClient when Upstash is unconfigured.
  */
 
-import { Redis } from "@upstash/redis";
+import { Redis } from "@upstash/redis/cloudflare";
 import { isServiceMocked } from "@/lib/mock/utils";
 
 export interface IdempotencyEntry<T = unknown> {

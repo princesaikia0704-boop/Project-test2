@@ -21,7 +21,7 @@ export const safeLogoUrlSchema = z
     "Invalid or unsafe logo URL (must be HTTPS/HTTP, safe /path, or PNG/JPG/WebP/GIF data URI)"
   );
 
-export const approvalAlertModeEnum = z.enum(["instant", "daily", "none"]);
+export const approvalAlertModeEnum = z.enum(["instant", "none"]);
 
 export const notificationEmailSchema = z
   .union([
@@ -51,7 +51,6 @@ export const storeSettingsSchema = z.object({
   notificationEmail: notificationEmailSchema.optional().nullable(),
   approvalAlertMode: approvalAlertModeEnum.default("instant"),
   lowStockAlertsEnabled: z.boolean().default(true),
-  weeklyDigestEnabled: z.boolean().default(true),
 });
 
 // Separate partial schema without .default() so PATCH/PUT doesn't overwrite omitted fields
@@ -64,7 +63,6 @@ export const updateStoreSettingsSchema = z.object({
   notificationEmail: notificationEmailSchema.optional().nullable(),
   approvalAlertMode: approvalAlertModeEnum.optional(),
   lowStockAlertsEnabled: z.boolean().optional(),
-  weeklyDigestEnabled: z.boolean().optional(),
 });
 
 export const presignUploadSchema = z.object({

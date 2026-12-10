@@ -50,6 +50,15 @@ function getDefaultTargetForRole(role?: string | null): string {
   return role === "ADMIN" || role === "MANAGER" ? "/admin" : "/";
 }
 
+function clearCartStorageKey(userId: string | null | undefined): void {
+  if (!userId || typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(`office_store_cart_${userId}`);
+  } catch {
+    // Ignore restricted storage access
+  }
+}
+
 interface PasswordInputProps {
   value: string;
   onChange: (value: string) => void;
@@ -176,6 +185,10 @@ function LoginContent() {
       if (!res.ok) {
         setErrorMessage(data.message || "Invalid email or password.");
         return;
+      }
+
+      if (authStatus?.user?.id && data?.user?.id && data.user.id !== authStatus.user.id) {
+        clearCartStorageKey(authStatus.user.id);
       }
 
       const target = sanitizeRedirectPath(
@@ -306,6 +319,9 @@ function LoginContent() {
         setSavedAccounts((prev) => prev.filter((a) => a.id !== account.id));
         return;
       }
+      if (authStatus?.user?.id && authStatus.user.id !== account.id) {
+        clearCartStorageKey(authStatus.user.id);
+      }
       const target = sanitizeRedirectPath(
         rawRedirect,
         getDefaultTargetForRole(data.user?.role || account.role)
@@ -327,6 +343,7 @@ function LoginContent() {
         body: JSON.stringify({ userId: accountId }),
       });
       if (res.ok) {
+        clearCartStorageKey(accountId);
         setSavedAccounts((prev) => prev.filter((a) => a.id !== accountId));
       }
     } finally {

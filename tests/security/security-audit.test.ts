@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
   sanitizeSafeUrl,
@@ -36,7 +36,7 @@ describe("Security Hardening Verification Suite", () => {
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
-    process.env.NODE_ENV = "test";
+    vi.stubEnv("NODE_ENV", "test");
     process.env.ENABLE_MOCK_SERVICES = "true";
     process.env.SESSION_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     process.env.NEXT_PUBLIC_APP_URL = "https://store.example.com";
@@ -45,6 +45,7 @@ describe("Security Hardening Verification Suite", () => {
 
   afterEach(() => {
     process.env = { ...originalEnv };
+    vi.unstubAllEnvs();
   });
 
   describe("1. Authentication, Password Hashing & Signed Cookies", () => {
@@ -86,7 +87,7 @@ describe("Security Hardening Verification Suite", () => {
       expect(await verifySessionToken(`${payloadB64}.invalidsignature`)).toBeNull();
 
       // Cookie security attributes
-      process.env.NODE_ENV = "production";
+      vi.stubEnv("NODE_ENV", "production");
       const cookieOpts = getSessionCookieOptions();
       expect(cookieOpts.httpOnly).toBe(true);
       expect(cookieOpts.secure).toBe(true);

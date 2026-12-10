@@ -60,11 +60,21 @@ export function useCsvUpload({ onSuccess, onError }: UseCsvUploadOptions = {}): 
         throw new Error(err.message ?? `Failed to get upload URL (${presignResponse.status})`);
       }
 
-      const { uploadUrl, fileUrl } = await presignResponse.json();
+      const presignPayload = (await presignResponse.json().catch(() => ({}))) as {
+        presignedUrl?: unknown;
+        key?: unknown;
+      };
+      const presignedUrl =
+        typeof presignPayload.presignedUrl === "string" ? presignPayload.presignedUrl : "";
+      const key = typeof presignPayload.key === "string" ? presignPayload.key : "";
+
+      if (!presignedUrl || !key) {
+        throw new Error("Invalid presign response from server");
+      }
       setProgress(30);
 
       // Step 2: Upload file directly to R2
-      const uploadResponse = await fetch(uploadUrl, {
+      const uploadResponse = await fetch(presignedUrl, {
         method: "PUT",
         body: file,
         headers: { "Content-Type": "text/csv" },
@@ -82,7 +92,7 @@ export function useCsvUpload({ onSuccess, onError }: UseCsvUploadOptions = {}): 
       const importResponse = await fetch("/api/admin/inventory/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileUrl }),
+        body: JSON.stringify({ fileUrl: key }),
       });
 
       if (!importResponse.ok) {

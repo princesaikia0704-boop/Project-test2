@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { db, schema, mockDataStore } from "@/lib/db";
+import { isDatabaseMocked } from "@/lib/mock/utils";
 import { withApiReliability, createErrorResponse } from "@/lib/http/api-handler";
 import { resetPasswordSchema } from "@/lib/validators/auth.schema";
 import { hashPassword } from "@/lib/auth/password";
 import { consumePasswordResetToken } from "@/lib/auth/password-reset";
-import { clearSessionCookies } from "@/lib/auth/session";
+import { clearSessionCookies, SESSION_TTL_SECONDS } from "@/lib/auth/session";
+import { recordMinimumSessionVersion } from "@/lib/auth/session-revocation";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 import { classifyAuthDbError } from "@/lib/auth/db-auth-utils";
@@ -75,6 +79,29 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     path: "/api/auth/reset-password",
     method: "POST",
   });
+
+  try {
+    if (isDatabaseMocked()) {
+      const mockUser = mockDataStore.findUserById(consumed.userId);
+      if (mockUser?.sessionVersion) {
+        await recordMinimumSessionVersion(consumed.userId, mockUser.sessionVersion, SESSION_TTL_SECONDS);
+      }
+    } else {
+      const rows = await db
+        .select({ sessionVersion: schema.users.sessionVersion })
+        .from(schema.users)
+        .where(eq(schema.users.id, consumed.userId))
+        .limit(1);
+      if (rows[0]?.sessionVersion) {
+        await recordMinimumSessionVersion(consumed.userId, rows[0].sessionVersion, SESSION_TTL_SECONDS);
+      }
+    }
+  } catch (err) {
+    console.warn(
+      "[reset-password] Failed to cache new sessionVersion in Redis:",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
 
   const res = NextResponse.json(
     {

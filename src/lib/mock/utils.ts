@@ -18,14 +18,7 @@ export function isMockKey(key: string | undefined | null): boolean {
   );
 }
 
-export function isDatabaseMocked(): boolean {
-  if (process.env.MOCK_DATABASE === "false") return false;
-  if (process.env.MOCK_DATABASE === "true") return true;
-  if (process.env.ENABLE_MOCK_SERVICES === "true") return true;
-
-  const url = process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL;
-  if (!url || isMockKey(url)) return true;
-
+function isMockDatabaseUrl(url: string): boolean {
   const lower = url.trim().toLowerCase();
   return (
     lower.includes("ep-mock") ||
@@ -33,6 +26,42 @@ export function isDatabaseMocked(): boolean {
     lower.startsWith("postgres://mock") ||
     lower.startsWith("postgresql://mock")
   );
+}
+
+export function isDatabaseMocked(): boolean {
+  const envDbUrl = (
+    process.env.DATABASE_URL_POOLED ||
+    process.env.DATABASE_URL ||
+    ""
+  ).trim();
+
+  if (process.env.NODE_ENV === "production") {
+    if (process.env.MOCK_DATABASE === "true" || process.env.ENABLE_MOCK_SERVICES === "true") {
+      throw new Error(
+        "Mock database mode is strictly prohibited in production (set MOCK_DATABASE=false and provide live DATABASE_URL)."
+      );
+    }
+
+    // Allow Next.js build-time static analysis when runtime DB env is injected at deploy runtime
+    if (process.env.NEXT_PHASE === "phase-production-build" && (!envDbUrl || isMockKey(envDbUrl))) {
+      return false;
+    }
+
+    if (!envDbUrl || isMockKey(envDbUrl) || isMockDatabaseUrl(envDbUrl)) {
+      throw new Error(
+        "DATABASE_URL or DATABASE_URL_POOLED must be configured with a live PostgreSQL URL in production."
+      );
+    }
+
+    return false;
+  }
+
+  // Non-production: only allow mock DB when explicitly enabled
+  if (process.env.MOCK_DATABASE === "false") return false;
+  if (process.env.MOCK_DATABASE === "true") return true;
+  if (process.env.ENABLE_MOCK_SERVICES === "true") return true;
+
+  return false;
 }
 
 export function isServiceMocked(

@@ -16,9 +16,8 @@ export interface UpdateStoreSettingsInput {
   logoUrl?: string | null;
   currency?: string;
   notificationEmail?: string | null;
-  approvalAlertMode?: "instant" | "daily" | "none";
+  approvalAlertMode?: "instant" | "none";
   lowStockAlertsEnabled?: boolean;
-  weeklyDigestEnabled?: boolean;
   adminUserId?: string;
 }
 
@@ -35,13 +34,21 @@ export async function getStoreSettings(): Promise<StoreSettings> {
   // 1. Redis Cache-Aside Lookup
   try {
     const cached = await redis.get<StoreSettings>(STORE_CONFIG_CACHE_KEY);
-    if (cached && "approvalAlertMode" in cached) return cached;
+    if (cached && "approvalAlertMode" in cached) {
+      return cached.approvalAlertMode === "daily"
+        ? { ...cached, approvalAlertMode: "instant" }
+        : cached;
+    }
   } catch {
     // Graceful cache miss fallback
   }
 
   // 2. Database / Mock Query
-  const settings = await configRepo.getStoreSettings();
+  const rawSettings = await configRepo.getStoreSettings();
+  const settings =
+    rawSettings.approvalAlertMode === "daily"
+      ? { ...rawSettings, approvalAlertMode: "instant" }
+      : rawSettings;
 
   // 3. Populate Redis Cache
   if (settings) {

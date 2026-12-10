@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
-import { mockDataStore } from "@/lib/db";
+import { mockDataStore, db } from "@/lib/db";
+import { isDatabaseMocked } from "@/lib/mock/utils";
 import { redis, getIdempotencyKey } from "@/lib/cache/redis";
 import { withApiReliability } from "@/lib/http/api-handler";
 import {
@@ -13,12 +14,15 @@ import { orderRepo } from "@/repositories/order.repo";
 import { adjustProductStock } from "@/services/inventory.service";
 import { auditRepo } from "@/repositories/audit.repo";
 import { signSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import middleware from "@/middleware";
 import { GET as getAuditLogsRoute } from "@/app/api/admin/audit-logs/route";
 import { GET as getProductsRoute } from "@/app/api/products/route";
 import { GET as getOrdersRoute, POST as postOrdersRoute } from "@/app/api/orders/route";
-import { GET as getStoreConfigRoute } from "@/app/api/admin/store-config/route";
+import { GET as getStoreConfigRoute, PATCH as patchStoreConfigRoute } from "@/app/api/admin/store-config/route";
 import { GET as getAdminApprovalsRoute } from "@/app/api/admin/approvals/route";
 import { POST as postLogoutRoute } from "@/app/api/auth/logout/route";
+import { POST as postForgotPasswordRoute } from "@/app/api/auth/forgot-password/route";
+import { POST as postInventoryImportRoute } from "@/app/api/admin/inventory/import/route";
 import { verifyCsrfOrigin } from "@/lib/security/csrf";
 import { isOriginAllowed } from "@/lib/security/cors";
 
@@ -26,7 +30,7 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
   const originalEnv = { ...process.env };
 
   beforeEach(async () => {
-    process.env.NODE_ENV = "test";
+    vi.stubEnv("NODE_ENV", "test");
     process.env.ENABLE_MOCK_SERVICES = "true";
     process.env.MOCK_DATABASE = "true";
     process.env.SESSION_SECRET =
@@ -40,6 +44,7 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     process.env = { ...originalEnv };
+    vi.unstubAllEnvs();
   });
 
   describe("1. Order Creation: Collision-Free Order Number & Idempotency Key", () => {
@@ -489,6 +494,165 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
         },
       });
       expect(isOriginAllowed(spoofedCorsReq, "https://evil.example.com")).toBe(false);
+    });
+  });
+
+  describe("8. Production Fail-Closed, Middleware Revocation & CSV Import Regressions", () => {
+    it("throws in production when DATABASE_URL is missing/mock and fails closed on localhost reset URL", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      delete process.env.NEXT_PHASE;
+      delete process.env.DATABASE_URL;
+      delete process.env.DATABASE_URL_POOLED;
+      delete process.env.MOCK_DATABASE;
+      delete process.env.ENABLE_MOCK_SERVICES;
+
+      expect(() => isDatabaseMocked()).toThrow(/DATABASE_URL/i);
+
+      process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+      const forgotRes = await postForgotPasswordRoute(
+        new NextRequest("https://store.example.com/api/auth/forgot-password", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ email: "alex.chen@company.com" }),
+        })
+      );
+      expect(forgotRes.status).toBe(500);
+    });
+
+    it("enforces sessionVersion revocation at Edge middleware and surfaces DB logout revocation failure as 503", async () => {
+      const empId = "30000000-0000-0000-0000-000000000001";
+      const empToken = await signSessionToken({
+        sub: empId,
+        role: "EMPLOYEE",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "alex.chen@company.com",
+        name: "Alex Chen",
+        ver: 1,
+      });
+
+      const logoutRes = await postLogoutRoute(
+        new NextRequest("https://store.example.com/api/auth/logout", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
+          },
+        })
+      );
+      expect(logoutRes.status).toBe(200);
+
+      // Edge middleware must reject revoked token for protected SSR page /
+      const mwRes = await middleware(
+        new NextRequest("https://store.example.com/", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${empToken}` },
+        })
+      );
+      expect(mwRes.status).toBe(307);
+      expect(mwRes.headers.get("location")).toContain("/login");
+
+      // Simulate PostgreSQL failure on logout revocation: must clear cookies and return 503
+      process.env.MOCK_DATABASE = "false";
+      process.env.DATABASE_URL = "postgresql://user:pass@ep-live.neon.tech/store?sslmode=require";
+      const adminId = "30000000-0000-0000-0000-000000000003";
+      const adminToken = await signSessionToken({
+        sub: adminId,
+        role: "ADMIN",
+        dept: "10000000-0000-0000-0000-000000000005",
+        email: "david.vance@company.com",
+        name: "David Vance",
+        ver: 1,
+      });
+      const selectChain = {
+        from: () => ({
+          where: () => ({
+            limit: async () => [
+              {
+                id: adminId,
+                role: "ADMIN",
+                departmentId: "10000000-0000-0000-0000-000000000005",
+                email: "david.vance@company.com",
+                name: "David Vance",
+                sessionVersion: 1,
+              },
+            ],
+          }),
+        }),
+      };
+      vi.spyOn(db, "select").mockReturnValue(selectChain as unknown as ReturnType<typeof db.select>);
+      vi.spyOn(db, "update").mockImplementation(() => {
+        throw new Error("PG connection dropped during revoke");
+      });
+
+      const failedRevokeRes = await postLogoutRoute(
+        new NextRequest("https://store.example.com/api/auth/logout", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+        })
+      );
+      expect(failedRevokeRes.status).toBe(503);
+      expect(failedRevokeRes.cookies.get(SESSION_COOKIE_NAME)?.value).toBe("");
+    });
+
+    it("rolls back stock adjustment if audit write fails, validates /api/admin/inventory/import RBAC/SSRF, and coerces legacy daily mode", async () => {
+      const productId = "50000000-0000-0000-0000-000000000006";
+      const initialStock = mockDataStore.getProductById(productId)!.stockQuantity;
+      vi.spyOn(auditRepo, "record").mockRejectedValueOnce(new Error("Audit DB write error"));
+
+      await expect(
+        adjustProductStock({
+          productId,
+          delta: -3,
+          reason: "Atomic rollback check",
+          adminUserId: "30000000-0000-0000-0000-000000000003",
+        })
+      ).rejects.toThrow("Audit DB write error");
+      expect(mockDataStore.getProductById(productId)!.stockQuantity).toBe(initialStock);
+
+      // Coerce legacy "daily" alert mode to "instant" & omit weekly_digest_enabled
+      const adminToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000003",
+        role: "ADMIN",
+        dept: "10000000-0000-0000-0000-000000000005",
+        email: "david.vance@company.com",
+        name: "David Vance",
+        ver: 1,
+      });
+      const patchRes = await patchStoreConfigRoute(
+        new NextRequest("https://store.example.com/api/admin/store-config", {
+          method: "PATCH",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({ approval_alert_mode: "daily" }),
+        })
+      );
+      expect(patchRes.status).toBe(200);
+      const patchBody = await patchRes.json();
+      expect(patchBody.config.approval_alert_mode).toBe("instant");
+      expect(patchBody.config.weekly_digest_enabled).toBeUndefined();
+
+      // Admin CSV import endpoint rejects SSRF targets
+      const ssrfImportRes = await postInventoryImportRoute(
+        new NextRequest("https://store.example.com/api/admin/inventory/import", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({ fileUrl: "http://169.254.169.254/latest/meta-data/" }),
+        })
+      );
+      expect(ssrfImportRes.status).toBe(400);
     });
   });
 });

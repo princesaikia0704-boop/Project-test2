@@ -13,8 +13,64 @@ import { sendNotificationEmail } from "@/lib/notifications/email";
 const GENERIC_SUCCESS_MESSAGE =
   "If an account with that email exists, a password reset link has been sent.";
 
+function resolvePasswordResetBaseUrl(): string | null {
+  const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const vercelProdHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const rawCandidate =
+    configuredAppUrl ||
+    (vercelProdHost
+      ? `https://${vercelProdHost.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`
+      : "");
+
+  const isProd = process.env.NODE_ENV === "production";
+
+  if (!rawCandidate) {
+    return isProd ? null : "http://localhost:3000";
+  }
+
+  try {
+    const parsed = new URL(rawCandidate);
+    const hostname = parsed.hostname.toLowerCase();
+    const isLocalHost =
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1" ||
+      hostname === "[::1]";
+
+    if (isProd) {
+      if (parsed.protocol !== "https:" || isLocalHost) {
+        return null;
+      }
+      return parsed.origin;
+    }
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "http://localhost:3000";
+    }
+    return parsed.origin;
+  } catch {
+    return isProd ? null : "http://localhost:3000";
+  }
+}
+
 export const POST = withApiReliability(async (req: NextRequest) => {
   const clientIp = extractTrustedClientIp(req);
+  const resetBaseUrl = resolvePasswordResetBaseUrl();
+  if (!resetBaseUrl) {
+    logSecurityEvent({
+      event: "UNHANDLED_SERVER_ERROR",
+      severity: "CRITICAL",
+      ip: clientIp,
+      path: "/api/auth/forgot-password",
+      method: "POST",
+      reason: "NEXT_PUBLIC_APP_URL or VERCEL_PROJECT_PRODUCTION_URL must resolve to an HTTPS origin in production",
+    });
+    return createErrorResponse(
+      "ConfigurationError",
+      "Application HTTPS URL is not configured for password reset links",
+      500
+    );
+  }
 
   let rawBody: unknown;
   try {
@@ -59,9 +115,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
 
     if (userRecord) {
       const { rawToken } = await issuePasswordResetToken(userRecord.id);
-      const appOrigin =
-        process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "http://localhost:3000";
-      const resetLink = `${appOrigin}/login?reset_token=${rawToken}`;
+      const resetLink = `${resetBaseUrl}/login?reset_token=${rawToken}`;
 
       const emailResult = await sendNotificationEmail({
         to: userRecord.email,

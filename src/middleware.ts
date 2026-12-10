@@ -17,6 +17,7 @@ import {
   UserRole,
   verifySessionToken,
 } from "@/lib/auth/session";
+import { isSessionVersionRevoked } from "@/lib/auth/session-revocation";
 import { applySecurityHeaders } from "@/lib/security/headers";
 import { applyCorsHeaders, isOriginAllowed } from "@/lib/security/cors";
 import { verifyCsrfOrigin } from "@/lib/security/csrf";
@@ -198,24 +199,44 @@ async function handleCoreMiddleware(
   // 5. Authenticate via Signed HttpOnly Session Cookie (NEVER raw client headers or mock_* cookies)
   let sessionUserId: string | null = null;
   let sessionRole: UserRole | null = null;
+  let sessionWasRevoked = false;
 
   const rawCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const verified = await verifySessionToken(rawCookie);
   if (verified && !verified.demo) {
-    sessionUserId = verified.sub;
-    sessionRole = verified.role;
+    const revoked = await isSessionVersionRevoked(verified.sub, verified.ver);
+    if (revoked) {
+      sessionWasRevoked = true;
+      logSecurityEvent({
+        event: "AUTH_SESSION_INVALID",
+        severity: "WARN",
+        userId: verified.sub,
+        role: verified.role,
+        ip: clientIp,
+        path: pathname,
+        method: req.method,
+        reason: "Rejected revoked sessionVersion at Edge middleware",
+      });
+    } else {
+      sessionUserId = verified.sub;
+      sessionRole = verified.role;
+    }
   }
 
   const publicRoute = isPublicPath(pathname);
 
   if (!publicRoute && !sessionUserId) {
     if (pathname.startsWith("/api/")) {
-      return createJsonErrorResponse(
+      const errRes = createJsonErrorResponse(
         "Unauthorized",
         "Missing or invalid authentication session",
         401,
         rateLimit
       );
+      if (sessionWasRevoked) {
+        errRes.cookies.delete(SESSION_COOKIE_NAME);
+      }
+      return errRes;
     }
     const loginUrl = new URL("/login", req.url);
     loginUrl.searchParams.set(
@@ -223,6 +244,9 @@ async function handleCoreMiddleware(
       req.nextUrl.search ? `${pathname}${req.nextUrl.search}` : pathname
     );
     const redirectResponse = NextResponse.redirect(loginUrl);
+    if (sessionWasRevoked) {
+      redirectResponse.cookies.delete(SESSION_COOKIE_NAME);
+    }
     applyRateLimitHeaders(redirectResponse.headers, rateLimit);
     applySecurityHeaders(redirectResponse.headers);
     return redirectResponse;

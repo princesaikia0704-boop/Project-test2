@@ -70,16 +70,27 @@ function initializeDatabase() {
     .replace(/^["']|["']$/g, "");
 
   if (!rawConnectionString) {
-    // Allow Next.js build-time module evaluation when DB URL is injected at runtime,
+    // Allow Next.js build-time module evaluation and Vitest spyOn() setup before test hooks run,
     // while throwing clear errors if queried without a valid connection string.
-    const unconfiguredProxy = new Proxy(
-      {},
-      {
-        get() {
-          throw new Error("DATABASE_URL is not configured for live PostgreSQL mode");
-        },
-      }
-    );
+    const throwUnconfigured = (): never => {
+      throw new Error("DATABASE_URL is not configured for live PostgreSQL mode");
+    };
+    const unconfiguredTarget = {
+      transaction: async () => throwUnconfigured(),
+      select: () => throwUnconfigured(),
+      insert: () => throwUnconfigured(),
+      update: () => throwUnconfigured(),
+      delete: () => throwUnconfigured(),
+      execute: async () => throwUnconfigured(),
+    };
+    const unconfiguredProxy = new Proxy(unconfiguredTarget, {
+      get(target, prop, receiver) {
+        if (prop === "then" || typeof prop === "symbol" || prop in target) {
+          return Reflect.get(target, prop, receiver);
+        }
+        return throwUnconfigured;
+      },
+    });
     return {
       db: unconfiguredProxy as NeonHttpDatabase<typeof schema>,
       txDb: unconfiguredProxy as NeonDatabase<typeof schema>,

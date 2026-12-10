@@ -9,7 +9,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { parse } from "csv-parse/sync";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { txDb, schema, mockDataStore } from "@/lib/db";
 import { verifySignatureAppRouter } from "@/lib/queue/qstash";
@@ -224,11 +224,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const result: ImportResult = { processed: 0, failed: 0, errors: [] };
     for (let i = 0; i < rows.length; i += BATCH_SIZE) {
       const batch = rows.slice(i, i + BATCH_SIZE);
-      const batchErrors = await processBatch(batch, categorySlugMap, i);
+      const batchResult = await processBatch(batch, categorySlugMap, i);
 
-      result.processed += batch.length - batchErrors.length;
-      result.failed += batchErrors.length;
-      result.errors.push(...batchErrors);
+      result.processed += batchResult.processed;
+      result.failed += batchResult.failed;
+      result.errors.push(...batchResult.errors);
     }
 
     if (result.errors.length > 100) {
@@ -264,8 +264,10 @@ async function processBatch(
   batch: CsvRow[],
   categorySlugMap: Map<string, string>,
   startIndex: number
-): Promise<string[]> {
+): Promise<ImportResult> {
   const errors: string[] = [];
+  let processed = 0;
+  let failed = 0;
 
   if (isDatabaseMocked()) {
     for (let j = 0; j < batch.length; j++) {
@@ -275,6 +277,7 @@ async function processBatch(
         const validated = validateRow(row, categorySlugMap, rowIndex);
         if (validated.error) {
           errors.push(validated.error);
+          failed++;
           continue;
         }
 
@@ -300,11 +303,13 @@ async function processBatch(
             isActive: true,
           });
         }
+        processed++;
       } catch {
         errors.push(`Row ${rowIndex}: Failed to save row`);
+        failed++;
       }
     }
-    return errors;
+    return { processed, failed, errors };
   }
 
   const validEntries: { rowIndex: number; data: ValidatedRow }[] = [];
@@ -313,55 +318,42 @@ async function processBatch(
     const validated = validateRow(batch[j], categorySlugMap, rowIndex);
     if (validated.error) {
       errors.push(validated.error);
+      failed++;
     } else if (validated.data) {
       validEntries.push({ rowIndex, data: validated.data });
     }
   }
 
   if (validEntries.length === 0) {
-    return errors;
+    return { processed, failed, errors };
   }
 
   const sortedNames = Array.from(
     new Set(validEntries.map((entry) => entry.data.name))
   ).sort((a, b) => a.localeCompare(b));
 
+  let batchProcessed = 0;
+  let batchFailed = 0;
+  const batchErrors: string[] = [];
+
   try {
     await txDb.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
       await tx.execute(sql`SET LOCAL statement_timeout = '10s';`);
 
-      // Lock all existing target products deterministically in ascending ID order
-      const lockedProducts = await tx
-        .select()
+      // Lock existing target products deterministically in ascending ID order
+      await tx
+        .select({ id: schema.products.id })
         .from(schema.products)
         .where(inArray(schema.products.name, sortedNames))
         .orderBy(asc(schema.products.id))
         .for("update");
 
-      const existingByName = new Map(lockedProducts.map((p) => [p.name, p]));
-
       for (const { rowIndex, data } of validEntries) {
         try {
-          // Wrap each row write in a nested SAVEPOINT so a single constraint failure does not abort the batch (25P02)
-          const savedProduct = await tx.transaction(async (sp) => {
-            const existing = existingByName.get(data.name);
-            if (existing) {
-              const [updated] = await sp
-                .update(schema.products)
-                .set({
-                  description: data.description,
-                  priceCents: data.priceCents,
-                  stockQuantity: data.stockQuantity,
-                  categoryId: data.categoryId,
-                  imageUrl: data.imageUrl,
-                  updatedAt: new Date(),
-                })
-                .where(eq(schema.products.id, existing.id))
-                .returning();
-              return updated;
-            }
-            const [inserted] = await sp
+          // Wrap each row upsert in a nested SAVEPOINT so a single constraint failure does not abort the batch (25P02)
+          await tx.transaction(async (sp) => {
+            await sp
               .insert(schema.products)
               .values({
                 name: data.name,
@@ -372,23 +364,36 @@ async function processBatch(
                 imageUrl: data.imageUrl,
                 isActive: true,
               })
-              .returning();
-            return inserted;
+              .onConflictDoUpdate({
+                target: schema.products.name,
+                set: {
+                  description: data.description,
+                  priceCents: data.priceCents,
+                  stockQuantity: data.stockQuantity,
+                  categoryId: data.categoryId,
+                  imageUrl: data.imageUrl,
+                  updatedAt: new Date(),
+                },
+              });
           });
-
-          if (savedProduct) {
-            existingByName.set(savedProduct.name, savedProduct);
-          }
+          batchProcessed++;
         } catch {
-          errors.push(`Row ${rowIndex}: Failed to persist product row`);
+          batchErrors.push(`Row ${rowIndex}: Failed to persist product row`);
+          batchFailed++;
         }
       }
     });
+
+    processed += batchProcessed;
+    failed += batchFailed;
+    errors.push(...batchErrors);
   } catch {
+    // Whole transaction rolled back: zero valid rows in this batch persisted
+    failed += validEntries.length;
     errors.push(`Batch starting at row ${startIndex + 2} failed`);
   }
 
-  return errors;
+  return { processed, failed, errors };
 }
 
 interface ValidatedRow {
@@ -457,9 +462,13 @@ function validateRow(
 
 function findMockProductByName(name: string): { id: string } | null {
   try {
-    const { products } = mockDataStore.getProducts({ search: name, limit: 100 });
-    const match = products.find((p) => p.name.toLowerCase() === name.toLowerCase());
-    return match ? { id: match.id } : null;
+    const normalized = name.trim().toLowerCase();
+    for (const product of mockDataStore.products.values()) {
+      if (product.name.trim().toLowerCase() === normalized) {
+        return { id: product.id };
+      }
+    }
+    return null;
   } catch {
     return null;
   }

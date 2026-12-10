@@ -75,6 +75,7 @@ export class MockDataStore {
   public orderItems = new Map<string, OrderItemRecord>();
   public storeSettings: StoreSettingsSeed = { ...SEED_STORE_SETTINGS };
   public auditLogs: AuditLogRecord[] = [];
+  private txQueue: Promise<void> = Promise.resolve();
 
   constructor() {
     this.reset();
@@ -813,12 +814,21 @@ export class MockDataStore {
   }
 
   public async transaction<T>(callback: () => Promise<T>): Promise<T> {
+    const previous = this.txQueue;
+    let release!: () => void;
+    this.txQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+
     const snap = this.snapshot();
     try {
       return await callback();
     } catch (err) {
       this.restore(snap);
       throw err;
+    } finally {
+      release();
     }
   }
 }

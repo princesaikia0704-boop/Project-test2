@@ -92,8 +92,8 @@ function initializeDatabase() {
       },
     });
     return {
-      db: unconfiguredProxy as NeonHttpDatabase<typeof schema>,
-      txDb: unconfiguredProxy as NeonDatabase<typeof schema>,
+      db: unconfiguredProxy as unknown as NeonHttpDatabase<typeof schema>,
+      txDb: unconfiguredProxy as unknown as NeonDatabase<typeof schema>,
       pool: null,
     };
   }

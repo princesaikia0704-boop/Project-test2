@@ -12,7 +12,6 @@ import { checkSessionSigningReady, classifyAuthDbError } from "@/lib/auth/db-aut
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
-const DEFAULT_DEPT_UUID = "10000000-0000-0000-0000-000000000001";
 
 export const POST = withApiReliability(async (req: NextRequest) => {
   const clientIp = extractTrustedClientIp(req);
@@ -93,7 +92,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     const token = await signSessionToken({
       sub: user.id,
       role: user.role,
-      dept: user.departmentId || DEFAULT_DEPT_UUID,
+      dept: user.departmentId ?? null,
       email: user.email,
       name: user.name,
       ver: user.sessionVersion ?? 1,
@@ -117,7 +116,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
           name: user.name,
           email: user.email,
           role: user.role,
-          departmentId: user.departmentId || DEFAULT_DEPT_UUID,
+          departmentId: user.departmentId ?? null,
         },
       },
       { status: 200 }
@@ -220,7 +219,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
   const token = await signSessionToken({
     sub: user.id,
     role: user.role as UserRole,
-    dept: user.departmentId || DEFAULT_DEPT_UUID,
+    dept: user.departmentId ?? null,
     email: user.email,
     name: user.name,
     ver: user.sessionVersion,
@@ -244,7 +243,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        departmentId: user.departmentId || DEFAULT_DEPT_UUID,
+        departmentId: user.departmentId ?? null,
       },
     },
     { status: 200 }

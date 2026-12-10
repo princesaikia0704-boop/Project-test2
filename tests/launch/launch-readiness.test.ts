@@ -14,6 +14,13 @@ import { adjustProductStock } from "@/services/inventory.service";
 import { auditRepo } from "@/repositories/audit.repo";
 import { signSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { GET as getAuditLogsRoute } from "@/app/api/admin/audit-logs/route";
+import { GET as getProductsRoute } from "@/app/api/products/route";
+import { GET as getOrdersRoute, POST as postOrdersRoute } from "@/app/api/orders/route";
+import { GET as getStoreConfigRoute } from "@/app/api/admin/store-config/route";
+import { GET as getAdminApprovalsRoute } from "@/app/api/admin/approvals/route";
+import { POST as postLogoutRoute } from "@/app/api/auth/logout/route";
+import { verifyCsrfOrigin } from "@/lib/security/csrf";
+import { isOriginAllowed } from "@/lib/security/cors";
 
 describe("Launch Readiness Verification Suite (Mock Mode)", () => {
   const originalEnv = { ...process.env };
@@ -320,6 +327,168 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
       const matched = body.logs.find((l: any) => l.adminUserId === customUser.id);
       expect(matched).toBeDefined();
       expect(matched.adminUserName).toBe("Priya Nair");
+    });
+  });
+
+  describe("7. Pre-Launch P0/P1 Security & Privacy Regressions", () => {
+    it("blocks unauthenticated GET /api/products and strips price/threshold fields for EMPLOYEE", async () => {
+      const unauthRes = await getProductsRoute(
+        new NextRequest("https://store.example.com/api/products", { method: "GET" })
+      );
+      expect(unauthRes.status).toBe(401);
+
+      const empToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000001",
+        role: "EMPLOYEE",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "alex.chen@company.com",
+        name: "Alex Chen",
+        ver: 1,
+      });
+
+      const empRes = await getProductsRoute(
+        new NextRequest("https://store.example.com/api/products?sort=price-asc", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${empToken}` },
+        })
+      );
+      expect(empRes.status).toBe(200);
+      const body = await empRes.json();
+      expect(Array.isArray(body.products)).toBe(true);
+      expect(body.products.length).toBeGreaterThan(0);
+      expect(body.products[0].priceCents).toBeUndefined();
+      expect(body.products[0].lowStockThreshold).toBeUndefined();
+    });
+
+    it("strips totalCents and auto_approve_limit_cents for EMPLOYEE across orders and store-config", async () => {
+      const empToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000001",
+        role: "EMPLOYEE",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "alex.chen@company.com",
+        name: "Alex Chen",
+        ver: 1,
+      });
+
+      const cfgRes = await getStoreConfigRoute(
+        new NextRequest("https://store.example.com/api/admin/store-config", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${empToken}` },
+        })
+      );
+      expect(cfgRes.status).toBe(200);
+      const cfgBody = await cfgRes.json();
+      expect(cfgBody.config.auto_approve_limit_cents).toBeUndefined();
+      expect(cfgBody.settings.autoApproveLimitCents).toBeUndefined();
+
+      const createRes = await postOrdersRoute(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "idempotency-key": "emp-strip-test-1",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
+          },
+          body: JSON.stringify({
+            items: [{ productId: "50000000-0000-0000-0000-000000000006", quantity: 1 }],
+          }),
+        })
+      );
+      expect(createRes.status).toBe(201);
+      const createBody = await createRes.json();
+      expect(createBody.orderId).toBeDefined();
+      expect(createBody.totalCents).toBeUndefined();
+
+      const listRes = await getOrdersRoute(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${empToken}` },
+        })
+      );
+      expect(listRes.status).toBe(200);
+      const listBody = await listRes.json();
+      expect(listBody.orders.length).toBeGreaterThan(0);
+      expect(listBody.orders[0].totalCents).toBeUndefined();
+    });
+
+    it("revokes server sessionVersion on logout, blocks null-dept Manager, and tightens CSRF/CORS", async () => {
+      const empId = "30000000-0000-0000-0000-000000000001";
+      const empToken = await signSessionToken({
+        sub: empId,
+        role: "EMPLOYEE",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "alex.chen@company.com",
+        name: "Alex Chen",
+        ver: 1,
+      });
+
+      const logoutRes = await postLogoutRoute(
+        new NextRequest("https://store.example.com/api/auth/logout", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
+          },
+        })
+      );
+      expect(logoutRes.status).toBe(200);
+      expect(mockDataStore.findUserById(empId)?.sessionVersion).toBe(2);
+
+      const postLogoutProducts = await getProductsRoute(
+        new NextRequest("https://store.example.com/api/products", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${empToken}` },
+        })
+      );
+      expect(postLogoutProducts.status).toBe(401);
+
+      const nullDeptMgrId = "30000000-0000-0000-0000-000000000099";
+      const now = new Date();
+      mockDataStore.users.set(nullDeptMgrId, {
+        id: nullDeptMgrId,
+        clerkId: `local_${nullDeptMgrId}`,
+        email: "no-dept-mgr@company.com",
+        name: "No Dept Manager",
+        passwordHash: "hashed",
+        sessionVersion: 1,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        role: "MANAGER",
+        departmentId: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const mgrToken = await signSessionToken({
+        sub: nullDeptMgrId,
+        role: "MANAGER",
+        dept: null,
+        email: "no-dept-mgr@company.com",
+        name: "No Dept Manager",
+        ver: 1,
+      });
+      const mgrRes = await getAdminApprovalsRoute(
+        new NextRequest("https://store.example.com/api/admin/approvals", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${mgrToken}` },
+        })
+      );
+      expect(mgrRes.status).toBe(403);
+
+      const csrfMissingHeadersReq = new NextRequest("https://store.example.com/api/orders", {
+        method: "POST",
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${mgrToken}` },
+      });
+      expect(verifyCsrfOrigin(csrfMissingHeadersReq).ok).toBe(false);
+
+      const spoofedCorsReq = new NextRequest("https://store.example.com/api/products", {
+        method: "GET",
+        headers: {
+          "x-forwarded-host": "evil.example.com",
+          host: "evil.example.com",
+        },
+      });
+      expect(isOriginAllowed(spoofedCorsReq, "https://evil.example.com")).toBe(false);
     });
   });
 });

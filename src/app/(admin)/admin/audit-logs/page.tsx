@@ -94,7 +94,7 @@ export default function AuditLogsPage() {
           setErrorMessage(null);
         } else if (res.status === 403) {
           setErrorMessage(
-            "Access Restricted: Audit logs require Manager or Admin permissions. Switch to Carol Manager (MGR) or David Vance (ADM) in the persona switcher."
+            "Access Restricted: Audit logs require Administrator permissions."
           );
           setLogs([]);
           setTotalCount(0);

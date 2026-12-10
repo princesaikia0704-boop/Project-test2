@@ -16,7 +16,7 @@ const MAX_SAVED_ACCOUNTS = 5;
 export interface SessionPayload {
   sub: string; // user UUID
   role: UserRole;
-  dept: string; // department UUID
+  dept: string | null; // department UUID
   email: string;
   name: string;
   ver: number; // sessionVersion for instant revocation on password reset

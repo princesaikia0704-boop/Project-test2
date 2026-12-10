@@ -29,7 +29,7 @@ interface SavedAccount {
   name: string;
   email: string;
   role: "EMPLOYEE" | "MANAGER" | "ADMIN";
-  departmentId: string;
+  departmentId: string | null;
   authProvider: "session";
   isActive: boolean;
 }
@@ -41,7 +41,7 @@ interface AuthStatusResponse {
     name: string;
     email: string;
     role: "EMPLOYEE" | "MANAGER" | "ADMIN";
-    departmentId: string;
+    departmentId: string | null;
   } | null;
   accounts?: SavedAccount[];
 }

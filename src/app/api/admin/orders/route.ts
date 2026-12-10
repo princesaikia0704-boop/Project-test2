@@ -45,9 +45,19 @@ export const GET = withApiReliability(
       );
     }
 
+    if (authUser.role === "MANAGER" && !authUser.departmentId) {
+      return createErrorResponse(
+        "Forbidden",
+        "Manager account is not assigned to a department",
+        403
+      );
+    }
+
     // Managers are strictly locked to their authenticated departmentId.
     const deptFilter =
-      authUser.role === "ADMIN" ? parsed.data.departmentId : authUser.departmentId;
+      authUser.role === "ADMIN"
+        ? parsed.data.departmentId
+        : authUser.departmentId ?? undefined;
 
     if (!isDatabaseMocked() && deptFilter && !isUuid(deptFilter)) {
       return createErrorResponse(

@@ -23,13 +23,11 @@ import { logSecurityEvent } from "@/lib/security/logger";
 export interface AuthenticatedUser {
   id: string;
   role: UserRole;
-  departmentId: string;
+  departmentId: string | null;
   email: string;
   name: string;
   authProvider: "session";
 }
-
-const DEFAULT_DEPARTMENT_UUID = "10000000-0000-0000-0000-000000000001";
 
 /**
  * Resolves the authoritative authenticated user for an incoming API request.
@@ -69,7 +67,7 @@ export async function resolveServerSession(
     return {
       id: mockUser.id,
       role: mockUser.role,
-      departmentId: mockUser.departmentId || DEFAULT_DEPARTMENT_UUID,
+      departmentId: mockUser.departmentId ?? null,
       email: mockUser.email,
       name: mockUser.name,
       authProvider: "session",
@@ -103,7 +101,7 @@ export async function resolveServerSession(
     return {
       id: dbUser.id,
       role: dbUser.role,
-      departmentId: dbUser.departmentId || DEFAULT_DEPARTMENT_UUID,
+      departmentId: dbUser.departmentId ?? null,
       email: dbUser.email,
       name: dbUser.name,
       authProvider: "session",
@@ -126,7 +124,7 @@ export interface SavedAccountSummary {
   name: string;
   email: string;
   role: UserRole;
-  departmentId: string;
+  departmentId: string | null;
   authProvider: "session";
   isActive: boolean;
 }
@@ -209,7 +207,7 @@ export async function resolveSavedAccounts(
         name: mockUser.name,
         email: mockUser.email,
         role: mockUser.role,
-        departmentId: mockUser.departmentId || DEFAULT_DEPARTMENT_UUID,
+        departmentId: mockUser.departmentId ?? null,
         authProvider: "session",
         isActive: Boolean(activeUserId && activeUserId === mockUser.id),
       });
@@ -223,7 +221,7 @@ export async function resolveSavedAccounts(
       name: dbUser.name,
       email: dbUser.email,
       role: dbUser.role,
-      departmentId: dbUser.departmentId || DEFAULT_DEPARTMENT_UUID,
+      departmentId: dbUser.departmentId ?? null,
       authProvider: "session",
       isActive: Boolean(activeUserId && activeUserId === dbUser.id),
     });
@@ -248,7 +246,7 @@ export async function verifyAndRefreshSavedAccount(
   if (isDatabaseMocked()) {
     const mockUser = mockDataStore.findUserById(matching.sub);
     if (!mockUser || (mockUser.sessionVersion ?? 1) !== matching.ver) return null;
-    const dept = mockUser.departmentId || DEFAULT_DEPARTMENT_UUID;
+    const dept = mockUser.departmentId ?? null;
     const token = await signSessionToken({
       sub: mockUser.id,
       role: mockUser.role,
@@ -288,7 +286,7 @@ export async function verifyAndRefreshSavedAccount(
   const dbUser = rows[0];
   if (!dbUser || dbUser.sessionVersion !== matching.ver) return null;
 
-  const dept = dbUser.departmentId || DEFAULT_DEPARTMENT_UUID;
+  const dept = dbUser.departmentId ?? null;
   const token = await signSessionToken({
     sub: dbUser.id,
     role: dbUser.role,

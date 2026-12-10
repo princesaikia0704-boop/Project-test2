@@ -19,6 +19,7 @@ import {
 } from "@/lib/db/schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { normalizeDepartmentUuid, normalizeUserUuid } from "@/lib/utils";
+import { extractPgUniqueError } from "@/lib/auth/db-auth-utils";
 
 export interface EnrichedOrderItem extends OrderItem {
   productName: string;
@@ -61,37 +62,17 @@ function generateOrderNumber(): string {
   return `ORD-${datePart}-${randomPart}`;
 }
 
-function getPgErrorDetails(err: unknown): {
-  code: string | null;
-  constraint: string;
-  detail: string;
-  message: string;
-} {
-  const e = (err && typeof err === "object" ? err : {}) as {
-    code?: unknown;
-    constraint?: unknown;
-    detail?: unknown;
-    message?: unknown;
-    cause?: { code?: unknown; constraint?: unknown; detail?: unknown; message?: unknown };
-  };
-  const code =
-    typeof e.code === "string" && e.code
-      ? e.code
-      : e.cause && typeof e.cause.code === "string" && e.cause.code
-      ? e.cause.code
-      : null;
-  const constraint = String(e.constraint ?? e.cause?.constraint ?? "");
-  const detail = String(e.detail ?? e.cause?.detail ?? "");
-  const message = String(e.message ?? e.cause?.message ?? "");
-  return { code, constraint, detail, message };
-}
-
 function isOrderNumberCollision(err: unknown): boolean {
-  const { code, constraint, detail, message } = getPgErrorDetails(err);
+  const { code, constraint, detail } = extractPgUniqueError(err);
   if (code !== "23505") return false;
-  const combined = `${constraint} ${detail} ${message}`.toLowerCase();
-  if (combined.includes("idempotency")) return false;
-  return combined.includes("orders_order_number_idx") || combined.includes("order_number");
+  const c = constraint.toLowerCase();
+  if (c) {
+    if (c.includes("idempotency")) return false;
+    return c === "orders_order_number_idx" || c.includes("order_number");
+  }
+  const d = detail.toLowerCase();
+  if (d.includes("idempotency")) return false;
+  return d.includes("orders_order_number_idx") || d.includes("order_number");
 }
 
 export interface ListOrdersOptions {

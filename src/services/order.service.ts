@@ -12,6 +12,7 @@ import { orderRepo } from "@/repositories/order.repo";
 import { configRepo } from "@/repositories/config.repo";
 import { auditRepo } from "@/repositories/audit.repo";
 import { isUuid, normalizeDepartmentUuid, normalizeUserUuid } from "@/lib/utils";
+import { extractPgUniqueError } from "@/lib/auth/db-auth-utils";
 import { dispatchNotificationEvent } from "@/lib/notifications/dispatch";
 
 export class DomainError extends Error {
@@ -41,26 +42,14 @@ export interface CreateOrderResult {
 }
 
 function isIdempotencyUniqueViolation(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  const e = err as {
-    code?: unknown;
-    constraint?: unknown;
-    detail?: unknown;
-    message?: unknown;
-    cause?: { code?: unknown; constraint?: unknown; detail?: unknown; message?: unknown };
-  };
-  const code =
-    typeof e.code === "string" && e.code
-      ? e.code
-      : e.cause && typeof e.cause.code === "string" && e.cause.code
-      ? e.cause.code
-      : null;
+  const { code, constraint, detail } = extractPgUniqueError(err);
   if (code !== "23505") return false;
-  const combined = `${e.constraint ?? e.cause?.constraint ?? ""} ${e.detail ?? e.cause?.detail ?? ""} ${e.message ?? e.cause?.message ?? ""}`.toLowerCase();
-  return (
-    combined.includes("orders_user_idempotency_key_idx") ||
-    combined.includes("idempotency_key")
-  );
+  const c = constraint.toLowerCase();
+  if (c) {
+    return c === "orders_user_idempotency_key_idx" || c.includes("idempotency");
+  }
+  const d = detail.toLowerCase();
+  return d.includes("orders_user_idempotency_key_idx") || d.includes("idempotency_key");
 }
 
 function aggregateSortedOrderItems(
@@ -394,7 +383,7 @@ export async function approveOrder(
   orderId: string,
   managerUserId: string,
   comment?: string,
-  actorContext?: { role: "MANAGER" | "ADMIN"; departmentId: string }
+  actorContext?: { role: "MANAGER" | "ADMIN"; departmentId: string | null }
 ): Promise<void> {
   const order = await orderRepo.findByIdWithItems(orderId);
   if (!order) {
@@ -403,7 +392,10 @@ export async function approveOrder(
 
   // Enforce department isolation for Managers & prevent self-approval
   if (actorContext) {
-    if (actorContext.role === "MANAGER" && order.departmentId !== actorContext.departmentId) {
+    if (
+      actorContext.role === "MANAGER" &&
+      (!actorContext.departmentId || order.departmentId !== actorContext.departmentId)
+    ) {
       throw new DomainError("Forbidden", "Cannot approve order outside your department", 403);
     }
     const normalizedActorId = normalizeUserUuid(managerUserId);
@@ -423,7 +415,9 @@ export async function approveOrder(
   }
 
   if (isDatabaseMocked()) {
-    mockDataStore.updateOrderStatus(orderId, "APPROVED", managerUserId, null);
+    await mockDataStore.transaction(async () => {
+      await orderRepo.updatePendingStatusAtomically(orderId, "APPROVED", managerUserId, null);
+    });
   } else {
     await txDb.transaction(async (tx) => {
       await orderRepo.updatePendingStatusAtomically(orderId, "APPROVED", managerUserId, null, tx);
@@ -460,7 +454,7 @@ export async function rejectOrder(
   orderId: string,
   managerUserId: string,
   reason: string,
-  actorContext?: { role: "MANAGER" | "ADMIN"; departmentId: string }
+  actorContext?: { role: "MANAGER" | "ADMIN"; departmentId: string | null }
 ): Promise<void> {
   if (!reason || typeof reason !== "string" || reason.trim().length === 0) {
     throw new DomainError("MissingRejectionReason", "Rejection reason comment is required", 400);
@@ -472,7 +466,10 @@ export async function rejectOrder(
   }
 
   if (actorContext) {
-    if (actorContext.role === "MANAGER" && order.departmentId !== actorContext.departmentId) {
+    if (
+      actorContext.role === "MANAGER" &&
+      (!actorContext.departmentId || order.departmentId !== actorContext.departmentId)
+    ) {
       throw new DomainError("Forbidden", "Cannot reject order outside your department", 403);
     }
     const normalizedActorId = normalizeUserUuid(managerUserId);
@@ -485,9 +482,7 @@ export async function rejectOrder(
     throw new DomainError("OrderAlreadyResolved", `Order is in status ${order.status}`, 409);
   }
 
-  if (isDatabaseMocked()) {
-    mockDataStore.updateOrderStatus(orderId, "REJECTED", managerUserId, reason.trim());
-  } else {
+  if (!isDatabaseMocked()) {
     const { sortedProductIds, aggregated } = aggregateSortedOrderItems(order.items);
     await txDb.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
@@ -502,6 +497,10 @@ export async function rejectOrder(
       for (const [productId, qty] of aggregated) {
         await productRepo.updateStock(productId, qty, tx);
       }
+    });
+  } else {
+    await mockDataStore.transaction(async () => {
+      await orderRepo.updatePendingStatusAtomically(orderId, "REJECTED", managerUserId, reason.trim());
     });
   }
 
@@ -561,9 +560,7 @@ export async function cancelOrder(
     throw new DomainError("InvalidOrderState", `Cannot cancel order in status ${order.status}`, 400);
   }
 
-  if (isDatabaseMocked()) {
-    mockDataStore.updateOrderStatus(orderId, "CANCELLED", null, reason || null);
-  } else {
+  if (!isDatabaseMocked()) {
     const { sortedProductIds, aggregated } = aggregateSortedOrderItems(order.items);
     await txDb.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
@@ -578,6 +575,10 @@ export async function cancelOrder(
       for (const [productId, qty] of aggregated) {
         await productRepo.updateStock(productId, qty, tx);
       }
+    });
+  } else {
+    await mockDataStore.transaction(async () => {
+      await orderRepo.updatePendingStatusAtomically(orderId, "CANCELLED", null, reason || null);
     });
   }
 

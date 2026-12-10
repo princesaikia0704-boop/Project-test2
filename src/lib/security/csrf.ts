@@ -52,15 +52,19 @@ export function verifyCsrfOrigin(req: NextRequest): { ok: true } | { ok: false; 
   }
 
   // Non-browser API/CLI calls authenticated with explicit Authorization header (not cookies)
-  // are not vulnerable to ambient browser cookie CSRF; however, browser cookie sessions
-  // in production should supply Origin or Referer on cross-origin/form posts.
+  // are not vulnerable to ambient browser cookie CSRF; cookie-authenticated browser requests
+  // must provide Origin, Referer, or Sec-Fetch-Site: same-origin.
   const hasSessionCookie = Boolean(
     req.cookies.get("office_store_session")?.value || req.cookies.get("__session")?.value
   );
   const hasBearerAuth = Boolean(req.headers.get("authorization"));
 
-  if (hasSessionCookie && !hasBearerAuth && fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-    return { ok: false, reason: "Missing Origin/Referer for cookie-authenticated mutation" };
+  if (hasSessionCookie && !hasBearerAuth && fetchSite !== "same-origin") {
+    return {
+      ok: false,
+      reason:
+        "Missing Origin, Referer, and same-origin Sec-Fetch-Site for cookie-authenticated mutation",
+    };
   }
 
   return { ok: true };

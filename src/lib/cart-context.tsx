@@ -11,14 +11,19 @@ import React, {
 } from "react";
 import { Product } from "@/lib/db/schema";
 
+export type StorefrontProduct = Omit<Product, "priceCents" | "lowStockThreshold"> & {
+  priceCents?: number;
+  lowStockThreshold?: number;
+};
+
 export interface CartItem {
-  product: Product;
+  product: StorefrontProduct;
   quantity: number;
 }
 
 interface CartContextType {
   items: CartItem[];
-  addToCart: (product: Product, quantity?: number) => void;
+  addToCart: (product: StorefrontProduct, quantity?: number) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
@@ -51,9 +56,10 @@ function isValidStoredCartItem(entry: unknown): entry is CartItem {
   if (typeof product.id !== "string" || product.id.trim().length === 0) return false;
   if (typeof product.name !== "string" || product.name.trim().length === 0) return false;
   if (
-    typeof product.priceCents !== "number" ||
-    !Number.isFinite(product.priceCents) ||
-    product.priceCents < 0
+    product.priceCents !== undefined &&
+    (typeof product.priceCents !== "number" ||
+      !Number.isFinite(product.priceCents) ||
+      product.priceCents < 0)
   ) {
     return false;
   }
@@ -110,7 +116,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const loadedKeyRef = useRef<string | null>(null);
 
   const transitionUser = useCallback((nextUserId: string | null) => {
-    if (nextUserId === activeUserIdRef.current) return;
+    const previousUserId = activeUserIdRef.current;
+    if (nextUserId === previousUserId) return;
+    if (previousUserId && nextUserId === null) {
+      try {
+        localStorage.removeItem(getCartStorageKey(previousUserId));
+      } catch {
+        // Ignore storage cleanup errors
+      }
+    }
     // Synchronously clear in-memory cart and loaded-key guard before switching userId
     // so previous user's items can never be persisted under the next user's key.
     loadedKeyRef.current = null;
@@ -220,7 +234,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [cartState]);
 
-  const addToCart = (product: Product, quantity = 1) => {
+  const addToCart = (product: StorefrontProduct, quantity = 1) => {
     setCartState((prev) => {
       const existing = prev.items.find((item) => item.product.id === product.id);
       if (existing) {
@@ -269,6 +283,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearCart = () => {
+    const currentOwner = activeUserIdRef.current;
+    if (currentOwner) {
+      try {
+        localStorage.removeItem(getCartStorageKey(currentOwner));
+      } catch {
+        // Ignore storage cleanup errors
+      }
+    }
     setCartState((prev) => ({
       ...prev,
       items: [],
@@ -278,7 +300,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const items = cartState.items;
 
   const cartTotalCents = useMemo(
-    () => items.reduce((sum, item) => sum + item.product.priceCents * item.quantity, 0),
+    () => items.reduce((sum, item) => sum + (item.product.priceCents ?? 0) * item.quantity, 0),
     [items]
   );
 

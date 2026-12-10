@@ -65,7 +65,10 @@ export const POST = withApiReliability(
     }
 
     // Enforce department isolation for Managers & disallow self-approval
-    if (authUser.role === "MANAGER" && order.departmentId !== authUser.departmentId) {
+    if (
+      authUser.role === "MANAGER" &&
+      (!authUser.departmentId || order.departmentId !== authUser.departmentId)
+    ) {
       logSecurityEvent({
         event: "IDOR_ATTEMPT",
         severity: "HIGH",
@@ -74,11 +77,15 @@ export const POST = withApiReliability(
         ip: extractTrustedClientIp(req),
         path: req.nextUrl?.pathname,
         method: "POST",
-        reason: `Manager attempted cross-department order decision on ${orderId}`,
+        reason: !authUser.departmentId
+          ? `Manager without department attempted decision on ${orderId}`
+          : `Manager attempted cross-department order decision on ${orderId}`,
       });
       return createErrorResponse(
         "Forbidden",
-        "Cannot approve or reject orders outside your department",
+        !authUser.departmentId
+          ? "Manager account is not assigned to a department"
+          : "Cannot approve or reject orders outside your department",
         403
       );
     }

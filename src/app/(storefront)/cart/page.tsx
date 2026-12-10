@@ -6,23 +6,18 @@ import { SafeImage } from "@/components/ui/SafeImage";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
 import { useCheckout } from "@/hooks/useCheckout";
-import { useStoreConfig } from "@/hooks/useStoreConfig";
-import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import {
   Plus,
   Minus,
   ShoppingBag,
   ArrowRight,
-  ShieldCheck,
-  Clock,
   Loader2,
 } from "lucide-react";
 
 export default function CartPage() {
   const router = useRouter();
-  const { items, updateQuantity, removeFromCart, clearCart, cartTotalCents } = useCart();
-  const { autoApproveLimitCents } = useStoreConfig();
+  const { items, updateQuantity, removeFromCart, clearCart } = useCart();
   const [notes, setNotes] = useState("");
   const { submitOrder, isSubmitting, errorMessage: error } = useCheckout({
     onSuccess: (orderId) => {
@@ -35,8 +30,7 @@ export default function CartPage() {
     },
   });
 
-  const hasThreshold = typeof autoApproveLimitCents === "number" && autoApproveLimitCents >= 0;
-  const isAutoApproved = hasThreshold ? cartTotalCents < autoApproveLimitCents : null;
+  const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleCheckout = async () => {
     if (items.length === 0 || isSubmitting) return;
@@ -73,7 +67,7 @@ export default function CartPage() {
       <div className="border-b border-ui-border pb-3">
         <h1 className="text-2xl font-black text-ui-ink">Review Cart & Checkout</h1>
         <p className="text-xs text-ui-muted">
-          Review requisition line items against approval limits before placing your order.
+          Review requisition line items and quantities before placing your order.
         </p>
       </div>
 
@@ -108,7 +102,9 @@ export default function CartPage() {
                     <h3 className="font-semibold text-sm text-ui-ink truncate">
                       {product.name}
                     </h3>
-                    <p className="text-xs text-ui-muted">{formatCurrency(product.priceCents)} unit price</p>
+                    {product.sku && (
+                      <p className="text-xs text-ui-muted font-mono">SKU: {product.sku}</p>
+                    )}
                   </div>
 
                   {/* Quantity Stepper */}
@@ -133,11 +129,8 @@ export default function CartPage() {
                     </button>
                   </div>
 
-                  {/* Total & Remove */}
+                  {/* Remove */}
                   <div className="text-right min-w-[80px]">
-                    <span className="block font-bold text-sm text-ui-ink tabular-nums">
-                      {formatCurrency(product.priceCents * quantity)}
-                    </span>
                     <button
                       type="button"
                       onClick={() => removeFromCart(product.id)}
@@ -174,49 +167,21 @@ export default function CartPage() {
               Order Summary
             </h3>
 
-            {/* Price breakdown */}
+            {/* Requisition summary */}
             <div className="space-y-2 text-xs text-ui-body">
               <div className="flex justify-between">
-                <span>Subtotal</span>
-                <span className="font-semibold text-ui-ink tabular-nums">{formatCurrency(cartTotalCents)}</span>
+                <span>Distinct Line Items</span>
+                <span className="font-semibold text-ui-ink tabular-nums">{items.length}</span>
               </div>
               <div className="flex justify-between">
-                <span>Shipping & Handling</span>
+                <span>Delivery</span>
                 <span className="font-semibold text-emerald-600 dark:text-emerald-400">Free (Internal)</span>
               </div>
-              <div className="flex justify-between">
-                <span>Estimated Tax</span>
-                <span className="font-semibold text-ui-ink">{formatCurrency(0)} (Exempt)</span>
-              </div>
               <div className="pt-2 border-t border-ui-border flex justify-between text-sm">
-                <span className="font-bold text-ui-ink">Total Order</span>
-                <span className="font-black text-ui-ink tabular-nums">{formatCurrency(cartTotalCents)}</span>
+                <span className="font-bold text-ui-ink">Total Units</span>
+                <span className="font-black text-ui-ink tabular-nums">{totalUnits}</span>
               </div>
             </div>
-
-            {isAutoApproved !== null && (
-              <div
-                className={`p-3 rounded-lg text-xs flex items-start gap-2 ${
-                  isAutoApproved ? "ui-badge-success" : "ui-badge-pending"
-                }`}
-              >
-                {isAutoApproved ? (
-                  <>
-                    <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>
-                      Total is below {formatCurrency(autoApproveLimitCents!)} — qualifies for automatic approval.
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Clock className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>
-                      Total meets or exceeds {formatCurrency(autoApproveLimitCents!)} — will route to your department manager for approval.
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
 
             {error && (
               <div className="p-3 ui-badge-danger rounded-lg text-xs">

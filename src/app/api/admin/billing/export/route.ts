@@ -182,7 +182,15 @@ export const GET = withApiReliability(
       return createErrorResponse("Unauthorized", "Authentication required", 401);
     }
 
-    const deptScope = authUser.role === "ADMIN" ? undefined : authUser.departmentId;
+    if (authUser.role !== "ADMIN" && !authUser.departmentId) {
+      return createErrorResponse(
+        "Forbidden",
+        "Manager account is not assigned to a department",
+        403
+      );
+    }
+
+    const deptScope = authUser.role === "ADMIN" ? undefined : authUser.departmentId ?? undefined;
     const exportOrders = await loadExportOrders(deptScope);
 
     const rows: BillingRow[] = [];

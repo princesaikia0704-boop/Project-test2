@@ -53,6 +53,26 @@ export default function AdminDashboardPage() {
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [systemStatus, setSystemStatus] = useState<"healthy" | "degraded" | "checking">("checking");
+  const [userRole, setUserRole] = useState<"ADMIN" | "MANAGER" | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.authenticated) return;
+        const role = data.user?.role;
+        if (role === "ADMIN" || role === "MANAGER") {
+          setUserRole(role);
+        }
+      })
+      .catch(() => {
+        // Ignore transient role fetch failure; defaults to restricted quick actions
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const checkHealth = useCallback(async () => {
     try {
@@ -167,7 +187,7 @@ export default function AdminDashboardPage() {
           : "bg-ui-card text-ui-body border-ui-border",
       iconBg: "bg-ui-card/80 border border-ui-border",
       highlight: activeKpis.lowStockAlertCount > 0,
-      href: "/admin/catalog",
+      ...(userRole === "ADMIN" ? { href: "/admin/catalog" } : {}),
     },
   ];
 
@@ -300,7 +320,7 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className={`grid grid-cols-1 ${userRole === "ADMIN" ? "md:grid-cols-3" : "md:grid-cols-2"} gap-4`}>
         <Link
           href="/admin/approvals"
           data-testid="quick-action-approvals"
@@ -318,20 +338,22 @@ export default function AdminDashboardPage() {
           <ArrowRight className="w-4 h-4 text-ui-muted group-hover:translate-x-1 transition" />
         </Link>
 
-        <Link
-          href="/admin/catalog"
-          data-testid="quick-action-catalog"
-          className="flex items-center gap-4 p-4 rounded-xl border border-ui-border bg-ui-card shadow-sm hover:shadow-md hover:border-ui-accent/40 transition group"
-        >
-          <div className="w-10 h-10 rounded-lg bg-ui-accent-soft border border-ui-accent-soft-border flex items-center justify-center text-ui-accent-soft-ink group-hover:scale-110 transition">
-            <BarChart3 className="w-5 h-5" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-sm font-bold text-ui-ink">Manage Catalog</h3>
-            <p className="text-xs text-ui-muted">Products, categories & stock</p>
-          </div>
-          <ArrowRight className="w-4 h-4 text-ui-muted group-hover:translate-x-1 transition" />
-        </Link>
+        {userRole === "ADMIN" && (
+          <Link
+            href="/admin/catalog"
+            data-testid="quick-action-catalog"
+            className="flex items-center gap-4 p-4 rounded-xl border border-ui-border bg-ui-card shadow-sm hover:shadow-md hover:border-ui-accent/40 transition group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-ui-accent-soft border border-ui-accent-soft-border flex items-center justify-center text-ui-accent-soft-ink group-hover:scale-110 transition">
+              <BarChart3 className="w-5 h-5" />
+            </div>
+            <div className="flex-1">
+              <h3 className="text-sm font-bold text-ui-ink">Manage Catalog</h3>
+              <p className="text-xs text-ui-muted">Products, categories & stock</p>
+            </div>
+            <ArrowRight className="w-4 h-4 text-ui-muted group-hover:translate-x-1 transition" />
+          </Link>
+        )}
 
         <Link
           href="/admin/settings"

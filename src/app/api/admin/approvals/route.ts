@@ -9,8 +9,17 @@ export const GET = withApiReliability(
       return createErrorResponse("Unauthorized", "Authentication required", 401);
     }
 
+    if (authUser.role === "MANAGER" && !authUser.departmentId) {
+      return createErrorResponse(
+        "Forbidden",
+        "Manager account is not assigned to a department",
+        403
+      );
+    }
+
     // Managers are strictly scoped to their own department; only Admins see all
-    const deptFilter = authUser.role === "ADMIN" ? undefined : authUser.departmentId;
+    const deptFilter =
+      authUser.role === "ADMIN" ? undefined : authUser.departmentId ?? undefined;
     const approvals = await orderRepo.listPendingApprovals(deptFilter);
 
     return NextResponse.json(

@@ -2,16 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import { ProductCard } from "@/components/storefront/ProductCard";
-import { useCart } from "@/lib/cart-context";
-import { useStoreConfig } from "@/hooks/useStoreConfig";
-import { Product, Category } from "@/lib/db/schema";
-import { formatCurrency } from "@/lib/utils";
-import { Search, ArrowUpDown, PackageX, ShieldCheck, Layers } from "lucide-react";
+import { useCart, StorefrontProduct } from "@/lib/cart-context";
+import { Category } from "@/lib/db/schema";
+import { Search, ArrowUpDown, PackageX, Layers } from "lucide-react";
 
 export default function CatalogPage() {
   const { addToCart } = useCart();
-  const { autoApproveLimitCents } = useStoreConfig();
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<StorefrontProduct[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -19,7 +16,7 @@ export default function CatalogPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [sortOrder, setSortOrder] = useState<string>("price-asc");
+  const [sortOrder, setSortOrder] = useState<string>("name-asc");
 
   // 300ms Debounce Implementation (Feature F15)
   useEffect(() => {
@@ -70,14 +67,6 @@ export default function CatalogPage() {
           <Layers className="w-3.5 h-3.5" />
           <span>{products.length} Active Supplies</span>
         </span>
-        {typeof autoApproveLimitCents === "number" && (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ui-badge-success font-medium">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>
-              Auto-approved under <strong>{formatCurrency(autoApproveLimitCents)}</strong>
-            </span>
-          </span>
-        )}
       </div>
 
       {/* Search, Filter & Sort Controls Bar */}
@@ -105,8 +94,6 @@ export default function CatalogPage() {
               onChange={(e) => setSortOrder(e.target.value)}
               className="w-full py-2 px-3 rounded-lg border border-ui-border text-sm bg-ui-subtle text-ui-ink focus:outline-none focus:ring-2 focus:ring-ui-accent"
             >
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
               <option value="name-asc">Name: A to Z</option>
               <option value="newest">Newest First</option>
             </select>
@@ -177,7 +164,6 @@ export default function CatalogPage() {
               key={product.id}
               product={product}
               onAddToCart={addToCart}
-              autoApproveLimitCents={autoApproveLimitCents}
             />
           ))}
         </div>

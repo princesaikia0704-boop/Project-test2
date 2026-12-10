@@ -6,8 +6,6 @@ import { SafeImage } from "@/components/ui/SafeImage";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-context";
 import { useCheckout } from "@/hooks/useCheckout";
-import { useStoreConfig } from "@/hooks/useStoreConfig";
-import { formatCurrency } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
 import {
   X,
@@ -16,8 +14,6 @@ import {
   Minus,
   ShoppingBag,
   ArrowRight,
-  ShieldCheck,
-  Clock,
   AlertCircle,
   Loader2,
 } from "lucide-react";
@@ -25,17 +21,14 @@ import {
 export interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  autoApproveLimitCents?: number;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   onClose,
-  autoApproveLimitCents,
 }) => {
   const router = useRouter();
-  const { items, updateQuantity, removeFromCart, clearCart, cartTotalCents } = useCart();
-  const liveConfig = useStoreConfig();
+  const { items, updateQuantity, removeFromCart, clearCart } = useCart();
   const { submitOrder, isSubmitting, errorMessage } = useCheckout({
     onSuccess: (orderId) => {
       clearCart();
@@ -50,10 +43,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const effectiveThreshold =
-    autoApproveLimitCents ?? liveConfig.autoApproveLimitCents;
-  const hasThreshold = typeof effectiveThreshold === "number" && effectiveThreshold >= 0;
-  const isAutoApproved = hasThreshold ? cartTotalCents < effectiveThreshold : null;
+  const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleCheckout = async () => {
     if (items.length === 0 || isSubmitting) return;
@@ -133,12 +123,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <h4 className="text-xs font-semibold text-ui-ink truncate" title={product.name}>
+                      <h4 className="text-xs font-semibold text-ui-ink truncate mb-1.5" title={product.name}>
                         {product.name}
                       </h4>
-                      <p className="text-xs text-ui-muted mb-1.5">
-                        {formatCurrency(product.priceCents)} each
-                      </p>
 
                       <div className="flex items-center justify-between">
                         {/* Stepper */}
@@ -163,20 +150,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           </button>
                         </div>
 
-                        {/* Subtotal & Remove */}
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-ui-ink tabular-nums">
-                            {formatCurrency(product.priceCents * quantity)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeFromCart(product.id)}
-                            className="text-ui-muted hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                            title="Remove item"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {/* Remove */}
+                        <button
+                          type="button"
+                          onClick={() => removeFromCart(product.id)}
+                          className="text-ui-muted hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                          title="Remove item"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -198,30 +180,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         {/* Footer Checkout Controls */}
         {items.length > 0 && (
           <div className="p-5 border-t border-ui-border bg-ui-subtle space-y-3">
-            {isAutoApproved !== null && (
-              <div
-                className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-2 ${
-                  isAutoApproved ? "ui-badge-success" : "ui-badge-pending"
-                }`}
-              >
-                {isAutoApproved ? (
-                  <>
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>Under {formatCurrency(effectiveThreshold!)} — qualifies for auto-approval</span>
-                  </>
-                ) : (
-                  <>
-                    <Clock className="w-4 h-4 shrink-0" />
-                    <span>Requires Manager approval (threshold {formatCurrency(effectiveThreshold!)})</span>
-                  </>
-                )}
-              </div>
-            )}
-
             <div className="flex justify-between items-baseline text-sm">
-              <span className="text-ui-body">Cart Total</span>
+              <span className="text-ui-body">Total Units</span>
               <span className="text-xl font-black text-ui-ink tabular-nums">
-                {formatCurrency(cartTotalCents)}
+                {totalUnits}
               </span>
             </div>
 

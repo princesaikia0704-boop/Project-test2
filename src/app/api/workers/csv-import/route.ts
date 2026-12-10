@@ -9,7 +9,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { parse } from "csv-parse/sync";
-import { eq } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { txDb, schema, mockDataStore } from "@/lib/db";
 import { verifySignatureAppRouter } from "@/lib/queue/qstash";
@@ -307,47 +307,77 @@ async function processBatch(
     return errors;
   }
 
+  const validEntries: { rowIndex: number; data: ValidatedRow }[] = [];
+  for (let j = 0; j < batch.length; j++) {
+    const rowIndex = startIndex + j + 2;
+    const validated = validateRow(batch[j], categorySlugMap, rowIndex);
+    if (validated.error) {
+      errors.push(validated.error);
+    } else if (validated.data) {
+      validEntries.push({ rowIndex, data: validated.data });
+    }
+  }
+
+  if (validEntries.length === 0) {
+    return errors;
+  }
+
+  const sortedNames = Array.from(
+    new Set(validEntries.map((entry) => entry.data.name))
+  ).sort((a, b) => a.localeCompare(b));
+
   try {
     await txDb.transaction(async (tx) => {
-      for (let j = 0; j < batch.length; j++) {
-        const rowIndex = startIndex + j + 2;
-        const row = batch[j];
+      await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
+      await tx.execute(sql`SET LOCAL statement_timeout = '10s';`);
 
+      // Lock all existing target products deterministically in ascending ID order
+      const lockedProducts = await tx
+        .select()
+        .from(schema.products)
+        .where(inArray(schema.products.name, sortedNames))
+        .orderBy(asc(schema.products.id))
+        .for("update");
+
+      const existingByName = new Map(lockedProducts.map((p) => [p.name, p]));
+
+      for (const { rowIndex, data } of validEntries) {
         try {
-          const validated = validateRow(row, categorySlugMap, rowIndex);
-          if (validated.error) {
-            errors.push(validated.error);
-            continue;
-          }
-
-          const existingRows = await tx
-            .select()
-            .from(schema.products)
-            .where(eq(schema.products.name, validated.data!.name))
-            .limit(1);
-
-          if (existingRows.length > 0) {
-            await tx
-              .update(schema.products)
-              .set({
-                description: validated.data!.description,
-                priceCents: validated.data!.priceCents,
-                stockQuantity: validated.data!.stockQuantity,
-                categoryId: validated.data!.categoryId,
-                imageUrl: validated.data!.imageUrl,
-                updatedAt: new Date(),
+          // Wrap each row write in a nested SAVEPOINT so a single constraint failure does not abort the batch (25P02)
+          const savedProduct = await tx.transaction(async (sp) => {
+            const existing = existingByName.get(data.name);
+            if (existing) {
+              const [updated] = await sp
+                .update(schema.products)
+                .set({
+                  description: data.description,
+                  priceCents: data.priceCents,
+                  stockQuantity: data.stockQuantity,
+                  categoryId: data.categoryId,
+                  imageUrl: data.imageUrl,
+                  updatedAt: new Date(),
+                })
+                .where(eq(schema.products.id, existing.id))
+                .returning();
+              return updated;
+            }
+            const [inserted] = await sp
+              .insert(schema.products)
+              .values({
+                name: data.name,
+                description: data.description,
+                priceCents: data.priceCents,
+                stockQuantity: data.stockQuantity,
+                categoryId: data.categoryId,
+                imageUrl: data.imageUrl,
+                isActive: true,
               })
-              .where(eq(schema.products.id, existingRows[0].id));
-          } else {
-            await tx.insert(schema.products).values({
-              name: validated.data!.name,
-              description: validated.data!.description,
-              priceCents: validated.data!.priceCents,
-              stockQuantity: validated.data!.stockQuantity,
-              categoryId: validated.data!.categoryId,
-              imageUrl: validated.data!.imageUrl,
-              isActive: true,
-            });
+              .returning();
+            return inserted;
+          });
+
+          if (savedProduct) {
+            existingByName.set(savedProduct.name, savedProduct);
           }
         } catch {
           errors.push(`Row ${rowIndex}: Failed to persist product row`);

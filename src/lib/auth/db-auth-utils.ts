@@ -87,6 +87,50 @@ export function extractPgErrorCode(err: unknown): string | null {
   return null;
 }
 
+export function extractPgUniqueError(err: unknown): {
+  code: string | null;
+  constraint: string;
+  detail: string;
+} {
+  if (!err || typeof err !== "object") {
+    return { code: null, constraint: "", detail: "" };
+  }
+  const top = err as {
+    code?: unknown;
+    constraint?: unknown;
+    constraint_name?: unknown;
+    detail?: unknown;
+    cause?: unknown;
+  };
+  const cause =
+    top.cause && typeof top.cause === "object"
+      ? (top.cause as {
+          code?: unknown;
+          constraint?: unknown;
+          constraint_name?: unknown;
+          detail?: unknown;
+        })
+      : null;
+
+  const primary = cause ?? top;
+  const code =
+    typeof primary.code === "string" && primary.code
+      ? primary.code
+      : typeof top.code === "string" && top.code
+      ? top.code
+      : null;
+
+  const constraint = String(
+    primary.constraint ??
+      primary.constraint_name ??
+      top.constraint ??
+      top.constraint_name ??
+      ""
+  );
+  const detail = String(primary.detail ?? top.detail ?? "");
+  return { code, constraint, detail };
+}
+
 export function classifyAuthDbError(
   err: unknown,
   context: { path: string; method: string; ip: string; userId?: string | null }

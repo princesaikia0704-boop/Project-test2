@@ -72,9 +72,6 @@ function createJsonErrorResponse(
 function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/api/health" ||
-    pathname === "/api/products" ||
-    pathname.startsWith("/api/products/") ||
-    pathname.startsWith("/api/uploads/") ||
     pathname === "/login" ||
     pathname.startsWith("/login/") ||
     pathname.startsWith("/api/auth/") ||
@@ -318,6 +315,7 @@ export default async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|css|js)$).*)",
+    "/api/:path*",
+    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|css|js)$).*)",
   ],
 };

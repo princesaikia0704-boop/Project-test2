@@ -7,19 +7,21 @@ import { updateStoreSettingsSchema } from "@/lib/validators/store-config.schema"
 export const GET = withApiReliability(
   async (req: NextRequest) => {
     const authUser = await getRequestAuth(req);
+    if (!authUser) {
+      return createErrorResponse("Unauthorized", "Authentication required", 401);
+    }
     const settings = await getStoreSettings();
 
-    const isPrivileged = Boolean(
-      authUser && (authUser.role === "ADMIN" || authUser.role === "MANAGER")
-    );
+    const isPrivileged =
+      authUser.role === "ADMIN" || authUser.role === "MANAGER";
 
     const config = {
-      auto_approve_limit_cents: settings.autoApproveLimitCents ?? 10000,
       company_name: settings.companyName ?? "Corporate Office Store",
       primary_color: settings.primaryColor ?? "#4F46E5",
       logo_url: settings.logoUrl ?? "",
       ...(isPrivileged
         ? {
+            auto_approve_limit_cents: settings.autoApproveLimitCents ?? 10000,
             notification_email: settings.notificationEmail ?? "",
             approval_alert_mode: (settings.approvalAlertMode || "instant") as
               | "instant"
@@ -34,8 +36,12 @@ export const GET = withApiReliability(
     const publicSettings = isPrivileged
       ? settings
       : {
-          ...settings,
-          notificationEmail: null,
+          id: settings.id,
+          companyName: settings.companyName,
+          primaryColor: settings.primaryColor,
+          logoUrl: settings.logoUrl,
+          currency: settings.currency,
+          updatedAt: settings.updatedAt,
         };
 
     return NextResponse.json(

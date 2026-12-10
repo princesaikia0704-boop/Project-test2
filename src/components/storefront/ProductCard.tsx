@@ -2,20 +2,18 @@
 
 import React, { useState } from "react";
 import { SafeImage } from "@/components/ui/SafeImage";
-import { Product } from "@/lib/db/schema";
+import type { StorefrontProduct } from "@/lib/cart-context";
 import { sanitizeSafeUrl } from "@/lib/security/url";
-import { ShoppingCart, Plus, Minus, PackageCheck, AlertCircle, XCircle, ShieldCheck, Clock } from "lucide-react";
+import { ShoppingCart, Plus, Minus, PackageCheck, AlertCircle, XCircle } from "lucide-react";
 
 export interface ProductCardProps {
-  product: Product;
-  onAddToCart: (product: Product, quantity: number) => void;
-  autoApproveLimitCents?: number | null;
+  product: StorefrontProduct;
+  onAddToCart: (product: StorefrontProduct, quantity: number) => void;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   onAddToCart,
-  autoApproveLimitCents = null,
 }) => {
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
@@ -26,9 +24,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const isLowStock =
     product.stockQuantity > 0 &&
     product.stockQuantity <= (product.lowStockThreshold ?? 5);
-  const lineTotalCents = product.priceCents * quantity;
-  const hasThreshold = typeof autoApproveLimitCents === "number" && autoApproveLimitCents >= 0;
-  const isAutoApproveEligible = hasThreshold && lineTotalCents < autoApproveLimitCents;
 
   const handleIncrement = () => {
     if (quantity < product.stockQuantity) {
@@ -108,39 +103,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       {/* Product Details */}
       <div className="flex flex-col flex-1 justify-between">
         <div>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            {product.sku ? (
-              <span className="text-[11px] uppercase font-mono tracking-wider text-ui-muted truncate">
+          {product.sku ? (
+            <div className="mb-1">
+              <span className="text-[11px] uppercase font-mono tracking-wider text-ui-muted truncate block">
                 SKU: {product.sku}
               </span>
-            ) : (
-              <span />
-            )}
-            {hasThreshold && (
-              <span
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
-                  isAutoApproveEligible ? "ui-badge-success" : "ui-badge-pending"
-                }`}
-                title={
-                  isAutoApproveEligible
-                    ? "Line total qualifies for instant auto-approval"
-                    : "Line total requires manager sign-off"
-                }
-              >
-                {isAutoApproveEligible ? (
-                  <>
-                    <ShieldCheck className="w-3 h-3" />
-                    Auto-Approve
-                  </>
-                ) : (
-                  <>
-                    <Clock className="w-3 h-3" />
-                    Mgr. Approval
-                  </>
-                )}
-              </span>
-            )}
-          </div>
+            </div>
+          ) : null}
           <h3 className="font-semibold text-ui-ink text-sm line-clamp-2 mb-1" title={product.name}>
             {product.name}
           </h3>

@@ -3,7 +3,6 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Order } from "@/lib/db/schema";
-import { formatCurrency } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import {
@@ -13,13 +12,18 @@ import {
   Package,
 } from "lucide-react";
 
+type StorefrontOrder = Omit<Order, "totalCents" | "idempotencyKey"> & {
+  totalCents?: number;
+  idempotencyKey?: string | null;
+};
+
 function OrdersContent() {
   const searchParams = useSearchParams();
   const placedOrder = searchParams.get("placedOrder");
   const isSuccess = searchParams.get("success") === "true";
   const showConfirmationBanner = Boolean(placedOrder || isSuccess);
 
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<StorefrontOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -153,13 +157,6 @@ function OrdersContent() {
                   </div>
 
                   <div className="flex items-center gap-4">
-                    <div className="text-right">
-                      <span className="text-xs text-ui-muted block">Total</span>
-                      <span className="text-base font-black text-ui-ink tabular-nums">
-                        {formatCurrency(order.totalCents)}
-                      </span>
-                    </div>
-
                     {isPending && (
                       <button
                         type="button"

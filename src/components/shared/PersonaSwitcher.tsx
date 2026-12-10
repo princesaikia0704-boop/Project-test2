@@ -24,7 +24,7 @@ interface SessionUser {
   name: string;
   email: string;
   role: "EMPLOYEE" | "MANAGER" | "ADMIN";
-  departmentId: string;
+  departmentId: string | null;
   authProvider: "session";
 }
 
@@ -33,7 +33,7 @@ interface SavedAccount {
   name: string;
   email: string;
   role: "EMPLOYEE" | "MANAGER" | "ADMIN";
-  departmentId: string;
+  departmentId: string | null;
   authProvider: "session";
   isActive: boolean;
 }
@@ -52,6 +52,26 @@ function getInitials(name: string): string {
 function notifyAuthSessionChanged(): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("auth-session-changed"));
+  }
+}
+
+function clearCartStorageKeys(clearAll: boolean, targetUserId?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (clearAll) {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith("office_store_cart_")) {
+          localStorage.removeItem(key);
+        }
+      }
+      return;
+    }
+    if (targetUserId) {
+      localStorage.removeItem(`office_store_cart_${targetUserId}`);
+    }
+  } catch {
+    // Ignore restricted storage access
   }
 }
 
@@ -106,6 +126,7 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
         body: JSON.stringify(clearAll ? { all: true } : {}),
       });
     } finally {
+      clearCartStorageKeys(clearAll, user?.id ?? null);
       notifyAuthSessionChanged();
       window.location.assign("/login");
     }
@@ -124,6 +145,7 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
         const data = await res.json().catch(() => ({}));
         const role = data?.user?.role || account.role;
         setIsOpen(false);
+        clearCartStorageKeys(false, user?.id ?? null);
         notifyAuthSessionChanged();
         window.location.assign(role === "ADMIN" || role === "MANAGER" ? "/admin" : "/");
       } else {
@@ -145,6 +167,7 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
         body: JSON.stringify({ userId: accountId }),
       });
       if (res.ok) {
+        clearCartStorageKeys(false, accountId);
         setSavedAccounts((prev) => prev.filter((a) => a.id !== accountId));
         notifyAuthSessionChanged();
       }

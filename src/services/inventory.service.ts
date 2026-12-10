@@ -4,6 +4,8 @@
  * threshold alerting, and mandatory audit log generation.
  */
 
+import { eq, sql } from "drizzle-orm";
+import { txDb, schema, mockDataStore } from "@/lib/db";
 import { productRepo } from "@/repositories/product.repo";
 import { auditRepo } from "@/repositories/audit.repo";
 import { Product } from "@/lib/db/schema";
@@ -87,9 +89,39 @@ export async function adjustProductStock(
     if (!Number.isInteger(input.newQuantity) || input.newQuantity < 0) {
       throw new DomainError("NegativeStockError", "Stock quantity cannot be less than 0", 400);
     }
-    oldStock = product.stockQuantity;
     targetStock = input.newQuantity;
-    updatedProduct = await productRepo.setAbsoluteStock(input.productId, targetStock);
+    if (isDatabaseMocked()) {
+      const txRes = await mockDataStore.transaction(async () => {
+        const locked = await productRepo.findById(input.productId);
+        if (!locked) {
+          throw new DomainError("ProductNotFound", `Product ${input.productId} not found`, 404);
+        }
+        const prevStock = locked.stockQuantity;
+        const saved = await productRepo.setAbsoluteStock(input.productId, targetStock);
+        return { prevStock, saved };
+      });
+      oldStock = txRes.prevStock;
+      updatedProduct = txRes.saved;
+    } else {
+      const txRes = await txDb.transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
+        await tx.execute(sql`SET LOCAL statement_timeout = '5s';`);
+        const lockedRows = await tx
+          .select()
+          .from(schema.products)
+          .where(eq(schema.products.id, input.productId))
+          .for("update");
+        const lockedProduct = lockedRows[0];
+        if (!lockedProduct) {
+          throw new DomainError("ProductNotFound", `Product ${input.productId} not found`, 404);
+        }
+        const prevStock = lockedProduct.stockQuantity;
+        const saved = await productRepo.setAbsoluteStock(input.productId, targetStock, tx);
+        return { prevStock, saved };
+      });
+      oldStock = txRes.prevStock;
+      updatedProduct = txRes.saved;
+    }
   } else {
     throw new DomainError(
       "MissingQuantityOrDelta",

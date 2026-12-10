@@ -174,7 +174,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
   const token = await signSessionToken({
     sub: created.id,
     role: "EMPLOYEE",
-    dept: created.departmentId || DEFAULT_DEPT_UUID,
+    dept: created.departmentId ?? null,
     email: created.email,
     name: created.name,
     ver: created.sessionVersion,
@@ -198,7 +198,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
         name: created.name,
         email: created.email,
         role: created.role,
-        departmentId: created.departmentId || DEFAULT_DEPT_UUID,
+        departmentId: created.departmentId ?? null,
       },
     },
     { status: 201 }

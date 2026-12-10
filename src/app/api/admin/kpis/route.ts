@@ -40,7 +40,14 @@ export const GET = withApiReliability(
     }
 
     const isAdmin = authUser.role === "ADMIN";
-    const deptScope = isAdmin ? undefined : authUser.departmentId;
+    if (!isAdmin && !authUser.departmentId) {
+      return createErrorResponse(
+        "Forbidden",
+        "Manager account is not assigned to a department",
+        403
+      );
+    }
+    const deptScope = isAdmin ? undefined : authUser.departmentId ?? undefined;
     const { monthStart, nextMonthStart } = getCurrentMonthRange(
       req.nextUrl.searchParams.get("tzOffset")
     );

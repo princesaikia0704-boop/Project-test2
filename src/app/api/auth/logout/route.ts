@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { inArray, sql } from "drizzle-orm";
 import { withApiReliability, getRequestAuth } from "@/lib/http/api-handler";
 import {
   ACCOUNTS_COOKIE_NAME,
@@ -6,11 +7,17 @@ import {
   setSavedAccountsCookie,
   verifyAccountTokens,
 } from "@/lib/auth/session";
+import { db, schema, mockDataStore } from "@/lib/db";
+import { isDatabaseMocked } from "@/lib/mock/utils";
+import { isUuid } from "@/lib/utils";
 import { logSecurityEvent } from "@/lib/security/logger";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 
 export const POST = withApiReliability(async (req: NextRequest) => {
   const authUser = await getRequestAuth(req);
+  const verifiedAccounts = await verifyAccountTokens(
+    req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value
+  );
 
   let clearAll = false;
   let targetUserId: string | null = null;
@@ -27,6 +34,61 @@ export const POST = withApiReliability(async (req: NextRequest) => {
     }
   } catch {
     // Ignore empty or malformed optional logout payload
+  }
+
+  // Only revoke sessionVersions for user IDs cryptographically verified on this request
+  const ownedUserIds = new Set<string>();
+  if (authUser) {
+    ownedUserIds.add(authUser.id);
+  }
+  for (const entry of verifiedAccounts) {
+    ownedUserIds.add(entry.payload.sub);
+  }
+
+  const userIdsToRevoke = clearAll
+    ? Array.from(ownedUserIds)
+    : targetUserId
+    ? ownedUserIds.has(targetUserId)
+      ? [targetUserId]
+      : []
+    : authUser
+    ? [authUser.id]
+    : [];
+
+  if (userIdsToRevoke.length > 0) {
+    try {
+      if (isDatabaseMocked()) {
+        for (const uid of userIdsToRevoke) {
+          const mockUser = mockDataStore.findUserById(uid);
+          if (mockUser) {
+            mockDataStore.updateUserAuth(uid, {
+              sessionVersion: (mockUser.sessionVersion ?? 1) + 1,
+            });
+          }
+        }
+      } else {
+        const validUuids = userIdsToRevoke.filter((uid) => isUuid(uid));
+        if (validUuids.length > 0) {
+          await db
+            .update(schema.users)
+            .set({
+              sessionVersion: sql`${schema.users.sessionVersion} + 1`,
+              updatedAt: new Date(),
+            })
+            .where(inArray(schema.users.id, validUuids));
+        }
+      }
+    } catch (err: unknown) {
+      logSecurityEvent({
+        event: "AUTH_SESSION_REVOKE_FAILED",
+        severity: "WARN",
+        userId: targetUserId ?? authUser?.id ?? null,
+        ip: extractTrustedClientIp(req),
+        path: "/api/auth/logout",
+        method: "POST",
+        reason: err instanceof Error ? err.message : "Failed to bump sessionVersion on logout",
+      });
+    }
   }
 
   logSecurityEvent({
@@ -48,9 +110,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
   }
 
   const removeId = targetUserId || authUser?.id || null;
-  const remaining = (
-    await verifyAccountTokens(req.cookies.get(ACCOUNTS_COOKIE_NAME)?.value)
-  )
+  const remaining = verifiedAccounts
     .filter((entry) => !removeId || entry.payload.sub !== removeId)
     .map((entry) => entry.token);
 

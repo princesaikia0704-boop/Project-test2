@@ -8,7 +8,7 @@ import type { NextRequest } from "next/server";
 const ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const ALLOWED_HEADERS = "Content-Type, Authorization, Idempotency-Key, X-Requested-With";
 
-export function getAllowedOrigins(req: NextRequest): string[] {
+export function getAllowedOrigins(_req?: NextRequest): string[] {
   const origins = new Set<string>();
 
   // 1. Explicit comma-separated allowlist from server env
@@ -33,21 +33,28 @@ export function getAllowedOrigins(req: NextRequest): string[] {
     }
   }
 
-  // 3. Same-origin host from request
-  const host = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").split(",")[0].trim();
-  const rawProto = (req.headers.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
-  const proto =
-    rawProto === "http" || rawProto === "https"
-      ? rawProto
-      : process.env.NODE_ENV === "production"
-      ? "https"
-      : "http";
-  if (host) {
+  // 3. Trusted Vercel platform URL env vars if configured (never untrusted Host/X-Forwarded-Host headers)
+  for (const vercelHost of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    const trimmed = vercelHost?.trim();
+    if (!trimmed || trimmed === "*") continue;
     try {
-      origins.add(new URL(`${proto}://${host}`).origin);
+      const normalized = trimmed.startsWith("http")
+        ? trimmed
+        : `https://${trimmed}`;
+      origins.add(new URL(normalized).origin);
     } catch {
-      // ignore invalid host
+      // ignore invalid URL
     }
+  }
+
+  // 4. Local development fallback only outside production when no origins are configured
+  if (process.env.NODE_ENV !== "production" && origins.size === 0) {
+    origins.add("http://localhost:3000");
+    origins.add("http://127.0.0.1:3000");
   }
 
   return Array.from(origins);

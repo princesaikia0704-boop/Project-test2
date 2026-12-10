@@ -44,6 +44,14 @@ export const POST = withApiReliability(
       );
     }
 
+    if (!authUser.departmentId) {
+      return createErrorResponse(
+        "DepartmentRequired",
+        "Your account must be assigned to a department before placing orders",
+        400
+      );
+    }
+
     try {
       // Strictly bind order ownership and department to server-verified session
       const result = await createOrderWithACID({
@@ -60,8 +68,8 @@ export const POST = withApiReliability(
           success: true,
           orderId: result.orderId,
           status: result.status,
-          totalCents: result.totalCents,
           itemsCount: result.itemsCount,
+          ...(authUser.role !== "EMPLOYEE" ? { totalCents: result.totalCents } : {}),
         },
         { status: 201 }
       );
@@ -83,12 +91,16 @@ export const GET = withApiReliability(
     }
 
     const orders = await orderRepo.listByUserId(authUser.id);
+    const sanitizedOrders =
+      authUser.role === "EMPLOYEE"
+        ? orders.map(({ totalCents: _totalCents, idempotencyKey: _idempotencyKey, ...rest }) => rest)
+        : orders;
 
     return NextResponse.json(
       {
         success: true,
-        count: orders.length,
-        orders,
+        count: sanitizedOrders.length,
+        orders: sanitizedOrders,
       },
       { status: 200 }
     );

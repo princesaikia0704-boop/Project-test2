@@ -1109,7 +1109,7 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
     });
   });
 
-  describe("9. Admin User Department Assignment, Product Guards & Billing Export Regressions", () => {
+  describe("10. Admin User Department Assignment, Product Guards & Billing Export Regressions", () => {
     it("allows ADMIN to list unassigned users and assign a department, unblocking checkout (while blocking MANAGER)", async () => {
       const regRes = await postRegisterRoute(
         new NextRequest("https://store.example.com/api/auth/register", {

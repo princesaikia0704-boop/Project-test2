@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 import { withApiReliability, createErrorResponse, getRequestAuth } from "@/lib/http/api-handler";
-import { txDb, schema } from "@/lib/db";
+import { txDb, schema, mockDataStore, DbTransaction } from "@/lib/db";
 import { NewProduct, Product } from "@/lib/db/schema";
 import { productRepo } from "@/repositories/product.repo";
 import { auditRepo } from "@/repositories/audit.repo";
@@ -14,6 +14,31 @@ import { isDatabaseMocked } from "@/lib/mock/utils";
 import { isUuid } from "@/lib/utils";
 
 const PG_MAX_INT = 2_147_483_647;
+
+async function runProductTx<T>(
+  operation: (tx: DbTransaction | undefined) => Promise<T>
+): Promise<T> {
+  if (isDatabaseMocked()) {
+    return await mockDataStore.transaction(async () => await operation(undefined));
+  }
+  return await txDb.transaction(async (tx) => await operation(tx));
+}
+
+async function findLockedProduct(
+  id: string,
+  tx: DbTransaction | undefined
+): Promise<Product | null> {
+  if (!tx) {
+    return await productRepo.findById(id);
+  }
+  await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
+  const lockedRows = await tx
+    .select()
+    .from(schema.products)
+    .where(eq(schema.products.id, id))
+    .for("update");
+  return lockedRows[0] ?? null;
+}
 
 function getPgErrorCode(err: unknown): string | undefined {
   if (!err || typeof err !== "object") return undefined;
@@ -242,19 +267,8 @@ export const PATCH = withApiReliability(
             400
           );
         }
-        const txResult = await txDb.transaction(async (tx) => {
-          let found: Product | null;
-          if (isDatabaseMocked()) {
-            found = await productRepo.findById(id, tx);
-          } else {
-            await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
-            const lockedRows = await tx
-              .select()
-              .from(schema.products)
-              .where(eq(schema.products.id, id))
-              .for("update");
-            found = lockedRows[0] ?? null;
-          }
+        const txResult = await runProductTx(async (tx) => {
+          const found = await findLockedProduct(id, tx);
           if (!found) {
             throw new DomainError("ProductNotFound", "Product not found", 404);
           }
@@ -285,19 +299,8 @@ export const PATCH = withApiReliability(
         updatedProduct = txResult.finalProduct;
         auditOldStock = txResult.preDeltaStock;
       } else if (stockQuantity !== undefined) {
-        const txResult = await txDb.transaction(async (tx) => {
-          let found: Product | null;
-          if (isDatabaseMocked()) {
-            found = await productRepo.findById(id, tx);
-          } else {
-            await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
-            const lockedRows = await tx
-              .select()
-              .from(schema.products)
-              .where(eq(schema.products.id, id))
-              .for("update");
-            found = lockedRows[0] ?? null;
-          }
+        const txResult = await runProductTx(async (tx) => {
+          const found = await findLockedProduct(id, tx);
           if (!found) {
             throw new DomainError("ProductNotFound", "Product not found", 404);
           }

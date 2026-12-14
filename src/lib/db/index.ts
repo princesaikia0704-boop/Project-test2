@@ -80,17 +80,38 @@ function initializeDatabase() {
       throw new Error("DATABASE_URL is not configured for live PostgreSQL mode");
     };
     const unconfiguredTarget = {
-      transaction: async () => throwUnconfigured(),
-      select: () => throwUnconfigured(),
-      insert: () => throwUnconfigured(),
-      update: () => throwUnconfigured(),
-      delete: () => throwUnconfigured(),
-      execute: async () => throwUnconfigured(),
+      transaction: <TResult>(cb: (tx: MockDrizzleClient) => Promise<TResult>) =>
+        isDatabaseMocked()
+          ? getMockDrizzleClient().transaction(cb)
+          : throwUnconfigured(),
+      select: () =>
+        isDatabaseMocked()
+          ? getMockDrizzleClient().select()
+          : throwUnconfigured(),
+      insert: (table: unknown) =>
+        isDatabaseMocked()
+          ? getMockDrizzleClient().insert(table)
+          : throwUnconfigured(),
+      update: (table: unknown) =>
+        isDatabaseMocked()
+          ? getMockDrizzleClient().update(table)
+          : throwUnconfigured(),
+      delete: (table: unknown) =>
+        isDatabaseMocked()
+          ? getMockDrizzleClient().delete(table)
+          : throwUnconfigured(),
+      execute: () =>
+        isDatabaseMocked()
+          ? getMockDrizzleClient().execute()
+          : throwUnconfigured(),
     };
     const unconfiguredProxy = new Proxy(unconfiguredTarget, {
       get(target, prop, receiver) {
         if (prop === "then" || typeof prop === "symbol" || prop in target) {
           return Reflect.get(target, prop, receiver);
+        }
+        if (prop === "query" && isDatabaseMocked()) {
+          return getMockDrizzleClient().query;
         }
         return throwUnconfigured;
       },

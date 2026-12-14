@@ -129,104 +129,8 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
   let createdOrderNumber: string | undefined;
   let result: CreateOrderResult;
 
-  // 3. Execution Branch: Mock vs Live Neon PostgreSQL
-  if (isDatabaseMocked()) {
-    try {
-      result = await mockDataStore.transaction(async () => {
-        // 3.1 Verify Products & Inventory
-        for (const [pId, totalQty] of aggregatedQuantities.entries()) {
-          const prod = mockDataStore.getProductById(pId);
-          if (!prod) {
-            throw new DomainError("ProductNotFound", `Product not found: ${pId}`, 422);
-          }
-          if (!prod.isActive) {
-            throw new DomainError("ProductUnavailable", `Product ${prod.name} is currently inactive`, 422);
-          }
-          if (prod.stockQuantity < totalQty) {
-            throw new DomainError(
-              "InsufficientStock",
-              `Requested quantity (${totalQty}) exceeds available stock (${prod.stockQuantity}) for ${prod.name}`,
-              422
-            );
-          }
-        }
-
-        let calculatedTotalCents = 0;
-        const itemsData: { productId: string; quantity: number; unitPriceCents: number }[] = [];
-
-        for (const item of sortedItems) {
-          const prod = mockDataStore.getProductById(item.productId)!;
-          const lineTotal = prod.priceCents * item.quantity;
-          if (!Number.isSafeInteger(lineTotal) || lineTotal > PG_MAX_INT || calculatedTotalCents + lineTotal > PG_MAX_INT) {
-            throw new DomainError("IntegerOverflow", "Order total exceeds maximum allowed integer value", 400);
-          }
-          calculatedTotalCents += lineTotal;
-          itemsData.push({
-            productId: item.productId,
-            quantity: item.quantity,
-            unitPriceCents: prod.priceCents,
-          });
-        }
-
-        // Decrease available stock count in the database by ordered quantity
-        for (const [pId, totalQty] of aggregatedQuantities.entries()) {
-          mockDataStore.updateStock(pId, -totalQty);
-        }
-
-        for (const [pId, totalQty] of aggregatedQuantities.entries()) {
-          const prod = mockDataStore.getProductById(pId);
-          if (prod && prod.stockQuantity <= prod.lowStockThreshold && prod.stockQuantity + totalQty > prod.lowStockThreshold) {
-            lowStockWarnings.push({ productName: prod.name, remainingStock: prod.stockQuantity });
-          }
-        }
-
-        // 3.5 Dynamic Auto-Approval Threshold Check
-        const storeSettings = mockDataStore.getStoreSettings();
-        const threshold = storeSettings?.autoApproveLimitCents ?? 10000;
-        const status: "APPROVED" | "PENDING_APPROVAL" =
-          calculatedTotalCents < threshold ? "APPROVED" : "PENDING_APPROVAL";
-
-        // 3.6 Create Order & Order Items in database
-        const created = mockDataStore.createOrder(
-          {
-            userId: userUuid,
-            departmentId: deptUuid,
-            totalCents: calculatedTotalCents,
-            status,
-            notes: input.notes || null,
-            idempotencyKey: normalizedIdempotencyKey,
-            approvedByUserId: null,
-            rejectionReason: null,
-          },
-          itemsData
-        );
-        createdOrderNumber = created.order.orderNumber;
-
-        return {
-          orderId: created.order.id,
-          status,
-          totalCents: calculatedTotalCents,
-          itemsCount: created.items.length,
-        };
-      });
-    } catch (err) {
-      if (normalizedIdempotencyKey && isIdempotencyUniqueViolation(err)) {
-        const existingOrder = await orderRepo.findByUserAndIdempotencyKey(
-          userUuid,
-          normalizedIdempotencyKey
-        );
-        if (existingOrder) {
-          return {
-            orderId: existingOrder.id,
-            status: existingOrder.status as CreateOrderResult["status"],
-            totalCents: existingOrder.totalCents,
-            itemsCount: existingOrder.itemsCount,
-          };
-        }
-      }
-      throw err;
-    }
-  } else {
+  // 3. Execution Branch: Live Neon PostgreSQL vs Mock
+  if (!isDatabaseMocked()) {
     // Live PostgreSQL Mode with pooled WebSocket transaction
     try {
       result = await withSchemaRecovery(
@@ -339,6 +243,107 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
       }
       if (err instanceof Error && err.message.includes("INSUFFICIENT_STOCK")) {
         throw new DomainError("InsufficientStock", "One or more items do not have sufficient stock", 422);
+      }
+      throw err;
+    }
+  } else {
+    try {
+      result = await mockDataStore.transaction(async () => {
+        // 3.1 Verify Products & Inventory
+        for (const [pId, totalQty] of aggregatedQuantities.entries()) {
+          const prod = mockDataStore.getProductById(pId);
+          if (!prod) {
+            throw new DomainError("ProductNotFound", `Product not found: ${pId}`, 422);
+          }
+          if (!prod.isActive) {
+            throw new DomainError("ProductUnavailable", `Product ${prod.name} is currently inactive`, 422);
+          }
+          if (prod.stockQuantity < totalQty) {
+            throw new DomainError(
+              "InsufficientStock",
+              `Requested quantity (${totalQty}) exceeds available stock (${prod.stockQuantity}) for ${prod.name}`,
+              422
+            );
+          }
+        }
+
+        let calculatedTotalCents = 0;
+        const itemsData: { productId: string; quantity: number; unitPriceCents: number }[] = [];
+
+        for (const item of sortedItems) {
+          const prod = mockDataStore.getProductById(item.productId)!;
+          const lineTotal = prod.priceCents * item.quantity;
+          if (!Number.isSafeInteger(lineTotal) || lineTotal > PG_MAX_INT || calculatedTotalCents + lineTotal > PG_MAX_INT) {
+            throw new DomainError("IntegerOverflow", "Order total exceeds maximum allowed integer value", 400);
+          }
+          calculatedTotalCents += lineTotal;
+          itemsData.push({
+            productId: item.productId,
+            quantity: item.quantity,
+            unitPriceCents: prod.priceCents,
+          });
+        }
+
+        // Decrease available stock count in the database by ordered quantity
+        for (const [pId, totalQty] of aggregatedQuantities.entries()) {
+          mockDataStore.updateStock(pId, -totalQty);
+        }
+
+        for (const [pId, totalQty] of aggregatedQuantities.entries()) {
+          const prod = mockDataStore.getProductById(pId);
+          if (prod && prod.stockQuantity <= prod.lowStockThreshold && prod.stockQuantity + totalQty > prod.lowStockThreshold) {
+            lowStockWarnings.push({ productName: prod.name, remainingStock: prod.stockQuantity });
+          }
+        }
+
+        // 3.5 Dynamic Auto-Approval Threshold Check
+        const storeSettings = mockDataStore.getStoreSettings();
+        const threshold = storeSettings?.autoApproveLimitCents ?? 10000;
+        const status: "APPROVED" | "PENDING_APPROVAL" =
+          calculatedTotalCents < threshold ? "APPROVED" : "PENDING_APPROVAL";
+
+        // 3.6 Create Order & Order Items via repository (supports spy injection and mock parity)
+        const created = await orderRepo.createOrderRecord(
+          {
+            userId: userUuid,
+            departmentId: deptUuid,
+            totalCents: calculatedTotalCents,
+            status,
+            notes: input.notes || null,
+            idempotencyKey: normalizedIdempotencyKey,
+            approvedByUserId: null,
+            rejectionReason: null,
+          },
+          itemsData.map((i) => ({
+            productId: i.productId,
+            quantity: i.quantity,
+            unitPriceCents: i.unitPriceCents,
+            totalPriceCents: i.unitPriceCents * i.quantity,
+          }))
+        );
+        createdOrderNumber = created.order.orderNumber;
+
+        return {
+          orderId: created.order.id,
+          status,
+          totalCents: calculatedTotalCents,
+          itemsCount: created.items.length,
+        };
+      });
+    } catch (err) {
+      if (normalizedIdempotencyKey && isIdempotencyUniqueViolation(err)) {
+        const existingOrder = await orderRepo.findByUserAndIdempotencyKey(
+          userUuid,
+          normalizedIdempotencyKey
+        );
+        if (existingOrder) {
+          return {
+            orderId: existingOrder.id,
+            status: existingOrder.status as CreateOrderResult["status"],
+            totalCents: existingOrder.totalCents,
+            itemsCount: existingOrder.itemsCount,
+          };
+        }
       }
       throw err;
     }

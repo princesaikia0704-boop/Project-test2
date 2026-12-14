@@ -249,12 +249,12 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
         {/* Logo URL & Local Upload */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
             <label
               htmlFor="logo-url"
               className="flex items-center gap-2 text-sm font-medium text-ui-body"
             >
-              <ImageIcon className="w-4 h-4 text-ui-muted" />
+              <ImageIcon className="w-4 h-4 text-ui-muted shrink-0" />
               Logo URL or Local File
             </label>
             <span className="text-xs text-ui-muted">
@@ -263,7 +263,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <input
                 data-testid="rule-builder-logo-url"
                 id="logo-url"
@@ -317,7 +317,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
           {/* Logo Preview */}
           {logoUrl.trim() && (
-            <div className="mt-2 flex items-center justify-between gap-3 p-3 bg-ui-subtle rounded-xl border border-ui-border">
+            <div className="mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-ui-subtle rounded-xl border border-ui-border">
               <div className="flex items-center gap-3 min-w-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -334,7 +334,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                   <span className="text-xs font-semibold text-ui-ink truncate">
                     Active Logo Preview
                   </span>
-                  <span className="text-[11px] text-ui-muted truncate max-w-sm sm:max-w-md">
+                  <span className="text-[11px] text-ui-muted truncate max-w-full sm:max-w-md">
                     {logoUrl.trim().startsWith("data:") ? "Local Image File (Ready to save)" : logoUrl.trim()}
                   </span>
                 </div>
@@ -347,7 +347,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
                   setLogoUrl("");
                   clearError();
                 }}
-                className="text-xs text-rose-600 dark:text-rose-400 hover:underline font-semibold shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
+                className="text-xs text-rose-600 dark:text-rose-400 hover:underline font-semibold shrink-0 self-end sm:self-auto disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
               >
                 Clear
               </button>
@@ -357,14 +357,14 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
       </div>
 
       {/* Action Buttons */}
-      <div className="flex items-center justify-end gap-3 pt-4 border-t border-ui-divider">
+      <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-ui-divider">
         <button
           data-testid="rule-builder-reset-btn"
           type="button"
           onClick={handleReset}
           disabled={readOnly || !hasChanges}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-all",
+            "w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium border transition-all",
             !readOnly && hasChanges
               ? "text-ui-body bg-ui-card border-ui-border hover:bg-ui-subtle"
               : "text-ui-muted bg-ui-subtle border-ui-border opacity-60 cursor-not-allowed"
@@ -379,7 +379,7 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           onClick={handleSave}
           disabled={readOnly || !isFormValid || !hasChanges}
           className={cn(
-            "flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all shadow-sm",
+            "w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all shadow-sm",
             !readOnly && isFormValid && hasChanges
               ? "bg-ui-accent text-ui-accent-ink hover:bg-ui-accent-hover active:scale-95"
               : "bg-ui-subtle text-ui-muted border border-ui-border cursor-not-allowed opacity-60"

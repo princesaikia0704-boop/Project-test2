@@ -395,10 +395,10 @@ export default function SettingsPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ui-border pb-4">
-        <div>
-          <h1 className="text-2xl font-black text-ui-ink flex items-center gap-2.5">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-black text-ui-ink flex flex-wrap items-center gap-2 sm:gap-2.5">
             <span>Settings & Preferences</span>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border">
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-ui-accent-soft text-ui-accent-soft-ink border border-ui-accent-soft-border whitespace-nowrap">
               {userRole === "ADMIN" ? "Admin Settings" : "Manager Preferences"}
             </span>
           </h1>
@@ -407,7 +407,7 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {saveStatus === "success" && (
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border ui-badge-success">
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -435,7 +435,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Tabs Navigation */}
-      <div className="flex flex-wrap items-center gap-1.5 bg-ui-subtle p-1.5 rounded-xl border border-ui-border w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 bg-ui-subtle p-1.5 rounded-xl border border-ui-border w-full sm:w-fit">
         <button
           type="button"
           data-testid="tab-appearance"
@@ -483,7 +483,7 @@ export default function SettingsPage() {
       {activeTab === "appearance" && (
         <div className="space-y-6">
           {/* Portal Visual Theme Presets (Dynamic Registry) */}
-          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-4">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-4 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-ui-ink flex items-center gap-2">
@@ -499,7 +499,7 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
               {UI_THEME_PRESETS.map((preset) => {
                 const isSelected = uiTheme === preset.id;
                 return (
@@ -514,7 +514,7 @@ export default function SettingsPage() {
                         : "border-ui-border hover:border-ui-accent/50 bg-ui-card"
                     }`}
                   >
-                    <div className="flex items-center justify-between w-full gap-2 mb-3">
+                    <div className="flex flex-wrap items-center justify-between w-full gap-2 mb-3">
                       <div className="flex items-center gap-1.5">
                         <span
                           aria-hidden="true"
@@ -576,7 +576,7 @@ export default function SettingsPage() {
           </div>
 
           {/* Theme Selector Card */}
-          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-4">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-4 sm:p-6 space-y-4">
             <div>
               <h2 className="text-base font-bold text-ui-ink flex items-center gap-2">
                 <Sun className="w-4 h-4 text-amber-500" />
@@ -641,10 +641,10 @@ export default function SettingsPage() {
           </div>
 
           {/* Display Density Switch */}
-          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 flex items-center justify-between gap-4">
-            <div>
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-ui-ink flex items-center gap-2">
-                <Layers className="w-4 h-4 text-ui-muted" />
+                <Layers className="w-4 h-4 text-ui-muted shrink-0" />
                 Compact View Density
               </h2>
               <p className="text-xs text-ui-muted mt-0.5">
@@ -655,7 +655,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={handleCompactToggle}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+              className={`relative inline-flex h-6 w-11 shrink-0 self-start sm:self-auto cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                 compactDensity ? "bg-ui-accent" : "bg-slate-300 dark:bg-slate-700"
               }`}
             >
@@ -673,7 +673,7 @@ export default function SettingsPage() {
       {/* TAB 2: STORE RULES & BRANDING                                            */}
       {/* ========================================================================= */}
       {activeTab === "rules" && (
-        <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-5">
+        <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-4 sm:p-6 space-y-5">
           {!isAdmin && (
             <div
               data-testid="settings-readonly-banner"
@@ -714,7 +714,7 @@ export default function SettingsPage() {
       {/* ========================================================================= */}
       {activeTab === "notifications" && (
         <div className="space-y-6">
-          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-6 space-y-6">
+          <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm p-4 sm:p-6 space-y-6">
             {!isAdmin && (
               <div
                 data-testid="settings-readonly-banner"
@@ -746,24 +746,24 @@ export default function SettingsPage() {
                 </label>
                 {notificationFeedback && (
                   <span
-                    className={`text-[11px] font-semibold flex items-center gap-1 ${
+                    className={`text-[11px] font-semibold flex items-start sm:items-center gap-1 min-w-0 break-words ${
                       notificationFeedback.type === "success"
                         ? "text-emerald-600 dark:text-emerald-400"
                         : "text-rose-600 dark:text-rose-400"
                     }`}
                   >
                     {notificationFeedback.type === "success" ? (
-                      <Check className="w-3 h-3 shrink-0" />
+                      <Check className="w-3 h-3 shrink-0 mt-0.5 sm:mt-0" />
                     ) : (
-                      <AlertTriangle className="w-3 h-3 shrink-0" />
+                      <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5 sm:mt-0" />
                     )}
-                    {notificationFeedback.message}
+                    <span className="min-w-0 break-words">{notificationFeedback.message}</span>
                   </span>
                 )}
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <div className="relative flex-1">
+              <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
+                <div className="relative flex-1 min-w-0">
                   <input
                     type="email"
                     data-testid="notification-email-input"
@@ -846,8 +846,8 @@ export default function SettingsPage() {
             </div>
 
             {/* Toggle row: Low Stock */}
-            <div className="pt-4 border-t border-ui-divider flex items-center justify-between gap-4">
-              <div>
+            <div className="pt-4 border-t border-ui-divider flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+              <div className="min-w-0">
                 <span className="text-xs font-bold text-ui-ink block">
                   Inventory Low-Stock Warning
                 </span>
@@ -860,7 +860,7 @@ export default function SettingsPage() {
                 data-testid="low-stock-alerts-toggle"
                 disabled={!isAdmin}
                 onClick={handleLowStockToggle}
-                className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`relative inline-flex h-6 w-11 shrink-0 self-start sm:self-auto rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed ${
                   !isAdmin ? "" : "cursor-pointer "
                 }${
                   lowStockAlerts ? "bg-ui-accent" : "bg-slate-300 dark:bg-slate-700"

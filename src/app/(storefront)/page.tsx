@@ -70,10 +70,10 @@ export default function CatalogPage() {
       </div>
 
       {/* Search, Filter & Sort Controls Bar */}
-      <div className="bg-ui-card p-4 rounded-xl border border-ui-border shadow-sm space-y-3">
+      <div className="bg-ui-card p-3.5 sm:p-4 rounded-xl border border-ui-border shadow-sm space-y-3 min-w-0">
         <div className="flex flex-col sm:flex-row gap-3">
           {/* Debounced Search Input */}
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ui-muted" />
             <input
               type="text"
@@ -86,7 +86,7 @@ export default function CatalogPage() {
           </div>
 
           {/* Sort Dropdown */}
-          <div className="flex items-center gap-2 min-w-[200px]">
+          <div className="flex items-center gap-2 min-w-0 sm:min-w-[200px]">
             <ArrowUpDown className="w-4 h-4 text-ui-muted shrink-0" />
             <select
               data-testid="catalog-sort-select"
@@ -132,13 +132,13 @@ export default function CatalogPage() {
 
       {/* Catalog Grid */}
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="h-80 rounded-xl bg-ui-subtle border border-ui-border animate-pulse" />
           ))}
         </div>
       ) : products.length === 0 ? (
-        <div className="bg-ui-card rounded-xl border border-ui-border p-12 text-center text-ui-muted">
+        <div className="bg-ui-card rounded-xl border border-ui-border p-6 sm:p-12 text-center text-ui-muted">
           <PackageX className="w-16 h-16 mx-auto mb-3 opacity-50" />
           <h3 className="text-base font-semibold text-ui-ink mb-1">No products found</h3>
           <p className="text-xs text-ui-muted mb-4">
@@ -158,7 +158,7 @@ export default function CatalogPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           {products.map((product) => (
             <ProductCard
               key={product.id}

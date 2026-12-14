@@ -195,13 +195,13 @@ export default function AdminDashboardPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ui-border pb-4">
-        <div>
-          <h1 className="text-2xl font-black text-ui-ink">Admin Dashboard</h1>
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-black text-ui-ink">Admin Dashboard</h1>
           <p className="text-xs text-ui-muted mt-0.5">
             Corporate Office Store — Key Performance Indicators
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {lastRefresh && (
             <span className="text-[10px] text-ui-muted">
               Updated {lastRefresh.toLocaleTimeString()}
@@ -236,15 +236,15 @@ export default function AdminDashboardPage() {
 
       {/* Error Alert Banner */}
       {error && (
-        <div className="p-3 ui-badge-warning rounded-xl text-xs flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
+        <div className="p-3 ui-badge-warning rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-start sm:items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
+            <span className="min-w-0 break-words">{error}</span>
           </div>
           <button
             type="button"
             onClick={() => fetchKpis(true)}
-            className="underline font-bold hover:opacity-80 shrink-0"
+            className="underline font-bold hover:opacity-80 shrink-0 self-end sm:self-auto"
           >
             Retry
           </button>
@@ -261,37 +261,37 @@ export default function AdminDashboardPage() {
               />
             ))
           : kpiCards.map((card) => {
-              const cardClassName = `rounded-xl border p-5 shadow-sm transition hover:shadow-md ${card.color} ${
+              const cardClassName = `min-w-0 rounded-xl border p-4 sm:p-5 shadow-sm transition hover:shadow-md ${card.color} ${
                 card.highlight ? "ring-2 ring-offset-1 dark:ring-offset-slate-950 ring-current/20" : ""
               }`;
               const cardTestId = `kpi-card-${card.label.toLowerCase().replace(/[\s()]/g, "-")}`;
               const cardInner = (
                 <>
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-2">
                     <div
-                      className={`w-10 h-10 rounded-lg flex items-center justify-center ${card.iconBg}`}
+                      className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${card.iconBg}`}
                     >
                       {card.icon}
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       {card.periodBadge && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-ui-card/80 border border-current/20 opacity-85">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-ui-card/80 border border-current/20 opacity-85 whitespace-nowrap">
                           {card.periodBadge}
                         </span>
                       )}
                       {card.trend && (
-                        <div className="flex items-center gap-1 text-[10px] font-semibold">
+                        <div className="flex items-center gap-1 text-[10px] font-semibold shrink-0">
                           {card.trend}
                         </div>
                       )}
                       {card.href && (
-                        <ArrowRight className="w-4 h-4 opacity-50" />
+                        <ArrowRight className="w-4 h-4 opacity-50 shrink-0" />
                       )}
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <span className="text-2xl font-black tabular-nums">{card.value}</span>
-                    <p className="text-xs font-medium mt-0.5 opacity-80">
+                  <div className="mt-3 min-w-0">
+                    <span className="block text-2xl font-black tabular-nums break-words">{card.value}</span>
+                    <p className="text-xs font-medium mt-0.5 opacity-80 break-words">
                       {card.label}
                     </p>
                   </div>
@@ -320,66 +320,66 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <div className={`grid grid-cols-1 ${userRole === "ADMIN" ? "md:grid-cols-3" : "md:grid-cols-2"} gap-4`}>
+      <div className={`grid grid-cols-1 ${userRole === "ADMIN" ? "lg:grid-cols-3" : "sm:grid-cols-2"} gap-4`}>
         <Link
           href="/admin/approvals"
           data-testid="quick-action-approvals"
-          className="flex items-center gap-4 p-4 rounded-xl border border-ui-border bg-ui-card shadow-sm hover:shadow-md hover:border-ui-accent/40 transition group"
+          className="flex items-center gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-ui-border bg-ui-card shadow-sm hover:shadow-md hover:border-ui-accent/40 transition group min-w-0"
         >
-          <div className="w-10 h-10 rounded-lg ui-badge-warning flex items-center justify-center group-hover:scale-110 transition">
+          <div className="w-10 h-10 rounded-lg ui-badge-warning flex items-center justify-center shrink-0 group-hover:scale-110 transition">
             <Clock className="w-5 h-5" />
           </div>
-          <div className="flex-1">
-            <h3 className="text-sm font-bold text-ui-ink">Review Approvals</h3>
-            <p className="text-xs text-ui-muted">
+          <div className="flex-1 min-w-0">
+            <h3 className="text-sm font-bold text-ui-ink truncate">Review Approvals</h3>
+            <p className="text-xs text-ui-muted break-words">
               {activeKpis.pendingApprovalsCount} orders pending review
             </p>
           </div>
-          <ArrowRight className="w-4 h-4 text-ui-muted group-hover:translate-x-1 transition" />
+          <ArrowRight className="w-4 h-4 text-ui-muted shrink-0 group-hover:translate-x-1 transition" />
         </Link>
 
         {userRole === "ADMIN" && (
           <Link
             href="/admin/catalog"
             data-testid="quick-action-catalog"
-            className="flex items-center gap-4 p-4 rounded-xl border border-ui-border bg-ui-card shadow-sm hover:shadow-md hover:border-ui-accent/40 transition group"
+            className="flex items-center gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-ui-border bg-ui-card shadow-sm hover:shadow-md hover:border-ui-accent/40 transition group min-w-0"
           >
-            <div className="w-10 h-10 rounded-lg bg-ui-accent-soft border border-ui-accent-soft-border flex items-center justify-center text-ui-accent-soft-ink group-hover:scale-110 transition">
+            <div className="w-10 h-10 rounded-lg bg-ui-accent-soft border border-ui-accent-soft-border flex items-center justify-center shrink-0 text-ui-accent-soft-ink group-hover:scale-110 transition">
               <BarChart3 className="w-5 h-5" />
             </div>
-            <div className="flex-1">
-              <h3 className="text-sm font-bold text-ui-ink">Manage Catalog</h3>
-              <p className="text-xs text-ui-muted">Products, categories & stock</p>
+            <div className="flex-1 min-w-0">
+              <h3 className="text-sm font-bold text-ui-ink truncate">Manage Catalog</h3>
+              <p className="text-xs text-ui-muted break-words">Products, categories & stock</p>
             </div>
-            <ArrowRight className="w-4 h-4 text-ui-muted group-hover:translate-x-1 transition" />
+            <ArrowRight className="w-4 h-4 text-ui-muted shrink-0 group-hover:translate-x-1 transition" />
           </Link>
         )}
 
         <Link
           href="/admin/settings"
           data-testid="quick-action-settings"
-          className="flex items-center gap-4 p-4 rounded-xl border border-ui-border bg-ui-card shadow-sm hover:shadow-md hover:border-ui-accent/40 transition group"
+          className="flex items-center gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-ui-border bg-ui-card shadow-sm hover:shadow-md hover:border-ui-accent/40 transition group min-w-0"
         >
-          <div className="w-10 h-10 rounded-lg bg-ui-subtle border border-ui-divider flex items-center justify-center text-ui-body group-hover:scale-110 transition">
+          <div className="w-10 h-10 rounded-lg bg-ui-subtle border border-ui-divider flex items-center justify-center shrink-0 text-ui-body group-hover:scale-110 transition">
             <IndianRupee className="w-5 h-5" />
           </div>
-          <div className="flex-1">
-            <h3 className="text-sm font-bold text-ui-ink">Store Settings</h3>
-            <p className="text-xs text-ui-muted">Rules, approvals & branding</p>
+          <div className="flex-1 min-w-0">
+            <h3 className="text-sm font-bold text-ui-ink truncate">Store Settings</h3>
+            <p className="text-xs text-ui-muted break-words">Rules, approvals & branding</p>
           </div>
-          <ArrowRight className="w-4 h-4 text-ui-muted group-hover:translate-x-1 transition" />
+          <ArrowRight className="w-4 h-4 text-ui-muted shrink-0 group-hover:translate-x-1 transition" />
         </Link>
       </div>
 
       {/* System Status */}
       <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm">
-        <div className="p-4 border-b border-ui-divider flex items-center justify-between gap-2">
-          <div>
+        <div className="p-4 border-b border-ui-divider flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="min-w-0">
             <h2 className="text-sm font-bold text-ui-ink">System Overview</h2>
             <p className="text-[11px] text-ui-muted">Overall cumulative totals across all time</p>
           </div>
           <span
-            className={`inline-flex items-center gap-1.5 text-[10px] font-semibold px-2.5 py-1 rounded-full ${
+            className={`inline-flex items-center gap-1.5 text-[10px] font-semibold px-2.5 py-1 rounded-full self-start sm:self-auto shrink-0 ${
               systemStatus === "healthy"
                 ? "ui-badge-success"
                 : systemStatus === "degraded"
@@ -403,29 +403,29 @@ export default function AdminDashboardPage() {
               : "Checking Systems..."}
           </span>
         </div>
-        <div className="p-6 text-center text-ui-muted">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-left">
-            <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg">
+        <div className="p-4 sm:p-6 text-center text-ui-muted">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-left">
+            <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg min-w-0">
               <span className="text-[10px] text-ui-muted font-medium block">Total Orders (All-Time)</span>
-              <span className="text-lg font-black text-ui-ink tabular-nums">
+              <span className="text-base sm:text-lg font-black text-ui-ink tabular-nums break-words block">
                 {activeKpis.totalOrderVolume.toLocaleString()}
               </span>
             </div>
-            <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg">
+            <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg min-w-0">
               <span className="text-[10px] text-ui-muted font-medium block">Total Expenditure (All-Time)</span>
-              <span className="text-lg font-black text-ui-ink tabular-nums">
+              <span className="text-base sm:text-lg font-black text-ui-ink tabular-nums break-words block">
                 {formatCurrency(activeKpis.totalSpendCents)}
               </span>
             </div>
-            <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg">
+            <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg min-w-0">
               <span className="text-[10px] text-ui-muted font-medium block">Awaiting Review</span>
-              <span className="text-lg font-black text-ui-ink tabular-nums">
+              <span className="text-base sm:text-lg font-black text-ui-ink tabular-nums break-words block">
                 {activeKpis.pendingApprovalsCount}
               </span>
             </div>
-            <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg">
+            <div className="p-3 bg-ui-subtle border border-ui-divider rounded-lg min-w-0">
               <span className="text-[10px] text-ui-muted font-medium block">Low Stock Items</span>
-              <span className="text-lg font-black text-ui-ink tabular-nums">
+              <span className="text-base sm:text-lg font-black text-ui-ink tabular-nums break-words block">
                 {activeKpis.lowStockAlertCount}
               </span>
             </div>

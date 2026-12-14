@@ -183,7 +183,7 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
     return (
       <div
         className={`h-9 rounded-lg animate-pulse ${
-          collapsed ? "w-9" : "w-36"
+          collapsed ? "w-9" : isNavbar ? "w-9 sm:w-36" : "w-36"
         } ${
           isDark
             ? "bg-slate-800"
@@ -199,14 +199,17 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
     return (
       <Link
         href="/login"
-        className={`inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+        aria-label="Sign In"
+        className={`inline-flex items-center justify-center gap-2 ${
+          isNavbar ? "px-2.5 sm:px-3" : "px-3"
+        } py-2 rounded-lg text-xs font-semibold transition ${
           isDark || isNavbar
             ? "bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink"
             : "bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink"
         }`}
       >
         <LogIn className="w-3.5 h-3.5" />
-        {!collapsed && <span>Sign In</span>}
+        {!collapsed && <span className={isNavbar ? "hidden sm:inline" : ""}>Sign In</span>}
       </Link>
     );
   }
@@ -220,8 +223,14 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
         type="button"
         data-testid="account-switcher-trigger"
         onClick={() => setIsOpen((o) => !o)}
-        className={`flex items-center gap-2.5 rounded-xl border transition ${
-          collapsed ? "p-1.5 justify-center w-full" : "px-3 py-1.5"
+        aria-label={`${user.name} (${user.role})`}
+        aria-expanded={isOpen}
+        className={`flex items-center gap-2 sm:gap-2.5 rounded-xl border transition ${
+          collapsed
+            ? "p-1.5 justify-center w-full"
+            : isNavbar
+              ? "p-1.5 sm:px-3 sm:py-1.5"
+              : "px-3 py-1.5"
         } ${
           isDark
             ? "bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-800"
@@ -237,23 +246,23 @@ export function PersonaSwitcher({ variant = "light", collapsed = false }: Person
 
         {!collapsed && (
           <>
-            <div className="text-left min-w-0">
+            <div className={`text-left min-w-0 ${isNavbar ? "hidden sm:block" : ""}`}>
               <p className="text-xs font-semibold truncate max-w-[120px]">{user.name}</p>
               <p className="text-[10px] opacity-70 uppercase tracking-wider font-bold">
                 {user.role}
               </p>
             </div>
-            <ChevronDown className="w-3.5 h-3.5 opacity-60 shrink-0" />
+            <ChevronDown className={`w-3.5 h-3.5 opacity-60 shrink-0 ${isNavbar ? "hidden sm:block" : ""}`} />
           </>
         )}
       </button>
 
       {isOpen && (
         <div
-          className={`absolute z-50 mt-2 w-72 rounded-xl border shadow-xl p-2 space-y-1.5 ${
+          className={`z-50 rounded-xl border shadow-xl p-2 space-y-1.5 max-h-[min(75vh,calc(100vh-5.5rem))] overflow-y-auto ${
             isDark
-              ? "dark left-0 bottom-full mb-2 bg-slate-900 border-slate-700 text-slate-200"
-              : "right-0 bg-ui-card border-ui-border text-ui-ink"
+              ? "dark absolute left-0 bottom-full mb-2 w-[min(17.5rem,calc(100vw-2.5rem))] sm:w-72 bg-slate-900 border-slate-700 text-slate-200"
+              : "fixed inset-x-3 top-[4.25rem] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-72 bg-ui-card border-ui-border text-ui-ink"
           }`}
         >
           <div className={`px-2.5 py-2 border-b ${isDark ? "border-slate-800" : "border-ui-divider"}`}>

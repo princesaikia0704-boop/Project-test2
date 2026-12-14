@@ -14,7 +14,7 @@ interface ErrorPageProps {
  */
 export default function ErrorPage({ error, reset }: ErrorPageProps) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 px-4 py-8">
       <div className="max-w-md w-full text-center space-y-5">
         <div className="w-16 h-16 bg-red-100 dark:bg-rose-950/60 rounded-2xl flex items-center justify-center mx-auto">
           <svg
@@ -32,30 +32,30 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           </svg>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
             Something went wrong
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-slate-500 dark:text-slate-400 break-words">
             {error.message || "An unexpected error occurred. Please try again."}
           </p>
           {error.digest && (
-            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-mono">
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-mono break-all">
               Error ID: {error.digest}
             </p>
           )}
         </div>
 
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <button
             onClick={reset}
-            className="px-4 py-2 bg-slate-900 dark:bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition-colors shadow-sm"
+            className="w-full sm:w-auto px-4 py-2 bg-slate-900 dark:bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-slate-800 dark:hover:bg-indigo-500 transition-colors shadow-sm"
           >
             Try again
           </button>
           <Link
             href="/"
-            className="px-4 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            className="w-full sm:w-auto px-4 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             Go home
           </Link>

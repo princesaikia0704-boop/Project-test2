@@ -35,11 +35,11 @@ export const StorefrontNavbar: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-40 bg-ui-nav border-b border-ui-nav-border shadow-sm transition-colors duration-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           {/* Logo & Store Name */}
-          <div className="flex items-center gap-6 min-w-0">
-            <Link href="/" className="flex items-center gap-2.5 font-black text-ui-nav-ink text-lg min-w-0">
-              <div className="w-9 h-9 bg-ui-nav-surface border border-ui-nav-surface-border rounded-lg flex items-center justify-center text-ui-nav-ink overflow-hidden shrink-0">
+          <div className="flex items-center gap-3 sm:gap-6 min-w-0 flex-1 md:flex-initial">
+            <Link href="/" className="flex items-center gap-2 sm:gap-2.5 font-black text-ui-nav-ink text-base sm:text-lg min-w-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 bg-ui-nav-surface border border-ui-nav-surface-border rounded-lg flex items-center justify-center text-ui-nav-ink overflow-hidden shrink-0">
                 {safeLogoUrl && !logoError ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
@@ -49,12 +49,12 @@ export const StorefrontNavbar: React.FC = () => {
                     onError={() => setLogoError(true)}
                   />
                 ) : (
-                  <Briefcase className="w-5 h-5" />
+                  <Briefcase className="w-4 h-4 sm:w-5 sm:h-5" />
                 )}
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="leading-tight truncate">{companyName}</span>
-                <span className="text-[10px] text-ui-nav-muted font-medium tracking-wide">
+                <span className="hidden sm:block text-[10px] text-ui-nav-muted font-medium tracking-wide">
                   Corporate Supplies
                 </span>
               </div>
@@ -123,7 +123,7 @@ export const StorefrontNavbar: React.FC = () => {
           <nav
             data-testid="mobile-nav-menu"
             aria-label="Mobile Navigation"
-            className="md:hidden border-t border-ui-nav-border bg-ui-nav px-4 py-3 space-y-1"
+            className="md:hidden border-t border-ui-nav-border bg-ui-nav px-4 py-3 space-y-1 max-h-[calc(100vh-4rem)] overflow-y-auto"
           >
             {navLinks.map((link) => {
               const isActive = pathname === link.href;

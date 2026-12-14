@@ -174,11 +174,11 @@ export default function AuditLogsPage() {
           return (
             <div
               key={key}
-              className={`flex items-start gap-2 text-xs px-2 py-1 rounded ${
+              className={`flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-2 text-xs px-2 py-1.5 rounded ${
                 changed ? "bg-amber-50/70 dark:bg-amber-950/35" : ""
               }`}
             >
-              <span className="font-mono font-semibold text-slate-500 dark:text-slate-400 min-w-[120px] shrink-0">
+              <span className="font-mono font-semibold text-slate-500 dark:text-slate-400 sm:min-w-[120px] shrink-0 break-all">
                 {key}:
               </span>
               {changed ? (
@@ -207,13 +207,13 @@ export default function AuditLogsPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ui-border pb-4">
-        <div>
-          <h1 className="text-2xl font-black text-ui-ink">Audit Logs</h1>
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-black text-ui-ink">Audit Logs</h1>
           <p className="text-xs text-ui-muted mt-0.5">
             Immutable record of all administrative actions and system changes.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <span className="text-xs text-ui-muted">{totalCount.toLocaleString()} total entries</span>
           <button
             type="button"
@@ -274,35 +274,35 @@ export default function AuditLogsPage() {
           </div>
 
           {/* Date From */}
-          <div>
+          <div className="min-w-0">
             <label className="text-[10px] font-bold uppercase tracking-wider text-ui-muted block mb-1">
               From Date
             </label>
-            <div className="relative">
-              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ui-muted" />
+            <div className="relative min-w-0">
+              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ui-muted pointer-events-none" />
               <input
                 type="date"
                 data-testid="filter-date-from"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full py-2 pl-9 pr-3 rounded-lg border border-ui-border bg-ui-subtle text-ui-ink text-xs focus:outline-none focus:ring-2 focus:ring-ui-accent"
+                className="w-full min-w-0 max-w-full py-2 pl-9 pr-3 rounded-lg border border-ui-border bg-ui-subtle text-ui-ink text-xs focus:outline-none focus:ring-2 focus:ring-ui-accent"
               />
             </div>
           </div>
 
           {/* Date To */}
-          <div>
+          <div className="min-w-0">
             <label className="text-[10px] font-bold uppercase tracking-wider text-ui-muted block mb-1">
               To Date
             </label>
-            <div className="relative">
-              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ui-muted" />
+            <div className="relative min-w-0">
+              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ui-muted pointer-events-none" />
               <input
                 type="date"
                 data-testid="filter-date-to"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="w-full py-2 pl-9 pr-3 rounded-lg border border-ui-border bg-ui-subtle text-ui-ink text-xs focus:outline-none focus:ring-2 focus:ring-ui-accent"
+                className="w-full min-w-0 max-w-full py-2 pl-9 pr-3 rounded-lg border border-ui-border bg-ui-subtle text-ui-ink text-xs focus:outline-none focus:ring-2 focus:ring-ui-accent"
               />
             </div>
           </div>
@@ -327,12 +327,12 @@ export default function AuditLogsPage() {
 
       {/* Access Restriction or Error Alert */}
       {errorMessage && (
-        <div className="ui-badge-warning px-4 py-3 rounded-xl flex items-center justify-between gap-3 text-xs">
-          <span>{errorMessage}</span>
+        <div className="ui-badge-warning px-4 py-3 rounded-xl flex items-start sm:items-center justify-between gap-3 text-xs">
+          <span className="min-w-0 break-words">{errorMessage}</span>
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="font-bold hover:opacity-80"
+            className="font-bold hover:opacity-80 shrink-0"
           >
             ✕
           </button>
@@ -347,7 +347,7 @@ export default function AuditLogsPage() {
           ))}
         </div>
       ) : logs.length === 0 ? (
-        <div className="bg-ui-card rounded-xl border border-ui-border p-16 text-center shadow-sm">
+        <div className="bg-ui-card rounded-xl border border-ui-border p-8 sm:p-16 text-center shadow-sm">
           <FileText className="w-16 h-16 mx-auto mb-4 text-ui-muted opacity-50" />
           <h3 className="text-base font-bold text-ui-ink mb-1">No audit logs found</h3>
           <p className="text-xs text-ui-muted">
@@ -358,8 +358,8 @@ export default function AuditLogsPage() {
         </div>
       ) : (
         <div className="bg-ui-card rounded-xl border border-ui-border shadow-sm overflow-hidden">
-          {/* Table Header */}
-          <div className="grid grid-cols-[auto_1fr_1fr_1fr_1fr_1fr] gap-2 px-4 py-3 border-b border-ui-border bg-ui-subtle">
+          {/* Desktop Table Header */}
+          <div className="hidden lg:grid lg:grid-cols-[auto_1.2fr_1.1fr_0.9fr_1fr_0.9fr] gap-3 px-4 py-3 border-b border-ui-border bg-ui-subtle">
             <div className="w-6" />
             <span className="text-[10px] font-bold uppercase tracking-wider text-ui-muted">
               Timestamp
@@ -386,11 +386,62 @@ export default function AuditLogsPage() {
 
             return (
               <div key={`${log.id}-${index}`} data-testid={`audit-row-${log.id}`}>
+                {/* Mobile & Tablet Card Row */}
                 <div
-                  className="grid grid-cols-[auto_1fr_1fr_1fr_1fr_1fr] gap-2 px-4 py-3 items-center border-b border-ui-divider hover:bg-ui-subtle/60 cursor-pointer"
+                  className="lg:hidden p-3.5 space-y-2 border-b border-ui-divider hover:bg-ui-subtle/60 cursor-pointer"
                   onClick={() => toggleExpand(log.id)}
                 >
-                  <button type="button" className="text-ui-muted shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border w-fit shrink-0 ${actionColor}`}
+                      >
+                        {log.action.replace("_", " ")}
+                      </span>
+                      <span className="text-xs font-medium text-ui-body truncate">
+                        {log.entityType.replace("_", " ")}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="text-ui-muted shrink-0 p-0.5"
+                      aria-label={isExpanded ? "Collapse log details" : "Expand log details"}
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="w-4 h-4" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <User className="w-3.5 h-3.5 text-ui-muted shrink-0" />
+                      <span className="font-semibold text-ui-body truncate">
+                        {log.adminUserName || log.adminUserId}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-ui-muted font-mono shrink-0">
+                      {formatDate(log.createdAt)}
+                    </span>
+                  </div>
+
+                  <div className="text-[11px] text-ui-muted font-mono truncate">
+                    Entity: {log.entityId}
+                  </div>
+                </div>
+
+                {/* Desktop 6-Column Row */}
+                <div
+                  className="hidden lg:grid lg:grid-cols-[auto_1.2fr_1.1fr_0.9fr_1fr_0.9fr] gap-3 px-4 py-3 items-center border-b border-ui-divider hover:bg-ui-subtle/60 cursor-pointer"
+                  onClick={() => toggleExpand(log.id)}
+                >
+                  <button
+                    type="button"
+                    className="text-ui-muted shrink-0"
+                    aria-label={isExpanded ? "Collapse log details" : "Expand log details"}
+                  >
                     {isExpanded ? (
                       <ChevronDown className="w-4 h-4" />
                     ) : (
@@ -398,56 +449,58 @@ export default function AuditLogsPage() {
                     )}
                   </button>
 
-                  <span className="text-[11px] text-ui-muted font-mono">
+                  <span className="text-[11px] text-ui-muted font-mono min-w-0 truncate">
                     {formatDate(log.createdAt)}
                   </span>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <User className="w-3.5 h-3.5 text-ui-muted shrink-0" />
                     <span className="text-xs font-semibold text-ui-body truncate">
                       {log.adminUserName || log.adminUserId}
                     </span>
                   </div>
 
-                  <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border w-fit ${actionColor}`}
-                  >
-                    {log.action.replace("_", " ")}
-                  </span>
+                  <div className="min-w-0">
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border w-fit ${actionColor}`}
+                    >
+                      {log.action.replace("_", " ")}
+                    </span>
+                  </div>
 
-                  <span className="text-xs text-ui-body">
+                  <span className="text-xs text-ui-body min-w-0 truncate">
                     {log.entityType.replace("_", " ")}
                   </span>
 
-                  <span className="text-xs text-ui-muted font-mono truncate">
+                  <span className="text-xs text-ui-muted font-mono min-w-0 truncate">
                     {log.entityId.slice(0, 12)}…
                   </span>
                 </div>
 
                 {/* Expanded Diff View */}
                 {isExpanded && (
-                  <div className="border-b border-ui-divider bg-ui-subtle/50 px-6 py-4">
+                  <div className="border-b border-ui-divider bg-ui-subtle/50 px-3.5 sm:px-6 py-3 sm:py-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
+                      <div className="min-w-0">
                         <h4 className="text-[10px] font-bold uppercase tracking-wider text-ui-muted mb-2">
                           Changes (Old → New)
                         </h4>
                         {renderJsonDiff(log.oldValue, log.newValue)}
                       </div>
-                      <div className="space-y-2">
+                      <div className="space-y-2 min-w-0">
                         <h4 className="text-[10px] font-bold uppercase tracking-wider text-ui-muted mb-2">
                           Details
                         </h4>
                         <div className="text-xs space-y-1">
-                          <p>
+                          <p className="break-all">
                             <span className="text-ui-muted">Log ID:</span>{" "}
-                            <span className="font-mono text-ui-body">{log.id}</span>
+                            <span className="font-mono text-ui-body break-all">{log.id}</span>
                           </p>
-                          <p>
+                          <p className="break-all">
                             <span className="text-ui-muted">Full Entity ID:</span>{" "}
-                            <span className="font-mono text-ui-body">{log.entityId}</span>
+                            <span className="font-mono text-ui-body break-all">{log.entityId}</span>
                           </p>
-                          <p>
+                          <p className="break-words">
                             <span className="text-ui-muted">Timestamp:</span>{" "}
                             <span className="text-ui-body">
                               {new Date(log.createdAt).toISOString()}
@@ -466,7 +519,7 @@ export default function AuditLogsPage() {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <span className="text-xs text-ui-muted">
             Page {currentPage} of {totalPages}
           </span>

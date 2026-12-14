@@ -360,14 +360,14 @@ function LoginContent() {
   }
 
   return (
-    <div className="dark min-h-screen bg-slate-950 flex items-center justify-center p-4">
-      <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6">
+    <div className="dark min-h-screen bg-slate-950 flex items-center justify-center p-3 sm:p-4">
+      <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-4 sm:p-8 space-y-5 sm:space-y-6">
         {/* Header */}
         <div className="text-center space-y-2">
           <div className="inline-flex p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 mb-1">
             <Package className="w-8 h-8 text-indigo-400" />
           </div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
             Corporate Office Store
           </h1>
           <p className="text-xs text-slate-400">
@@ -377,9 +377,9 @@ function LoginContent() {
 
         {/* Active account banner when adding a second account */}
         {isAddAccount && authStatus?.authenticated && authStatus.user && (
-          <div className="p-3 rounded-xl bg-indigo-950/60 border border-indigo-700/60 text-indigo-100 text-xs flex items-center justify-between gap-3">
+          <div className="p-3 rounded-xl bg-indigo-950/60 border border-indigo-700/60 text-indigo-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
             <div className="min-w-0">
-              <p className="font-semibold truncate">
+              <p className="font-semibold break-words">
                 Adding account (currently signed in as {authStatus.user.name} &bull; {authStatus.user.role})
               </p>
               <p className="text-[11px] text-indigo-300 mt-0.5">
@@ -388,7 +388,7 @@ function LoginContent() {
             </div>
             <Link
               href={getDefaultTargetForRole(authStatus.user.role)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold shrink-0 transition"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold shrink-0 self-start sm:self-auto transition"
             >
               <ArrowLeft className="w-3 h-3" />
               Back
@@ -440,7 +440,7 @@ function LoginContent() {
         )}
 
             {/* Navigation Tabs */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 font-semibold">
               <button
                 type="button"
                 onClick={() => {
@@ -448,7 +448,7 @@ function LoginContent() {
                   setSuccessMessage(null);
                   setActiveTab("signin");
                 }}
-                className={`py-2 rounded-lg transition ${
+                className={`flex items-center justify-center px-1.5 sm:px-2 py-2 text-[11px] sm:text-xs leading-tight text-center rounded-lg transition ${
                   activeTab === "signin"
                     ? "bg-indigo-600 text-white shadow"
                     : "text-slate-400 hover:text-white"
@@ -463,7 +463,7 @@ function LoginContent() {
                   setSuccessMessage(null);
                   setActiveTab("register");
                 }}
-                className={`py-2 rounded-lg transition ${
+                className={`flex items-center justify-center px-1.5 sm:px-2 py-2 text-[11px] sm:text-xs leading-tight text-center rounded-lg transition ${
                   activeTab === "register"
                     ? "bg-indigo-600 text-white shadow"
                     : "text-slate-400 hover:text-white"
@@ -478,7 +478,7 @@ function LoginContent() {
                   setSuccessMessage(null);
                   setActiveTab(activeTab === "reset" ? "reset" : "forgot");
                 }}
-                className={`py-2 rounded-lg transition ${
+                className={`flex items-center justify-center px-1.5 sm:px-2 py-2 text-[11px] sm:text-xs leading-tight text-center rounded-lg transition ${
                   activeTab === "forgot" || activeTab === "reset"
                     ? "bg-indigo-600 text-white shadow"
                     : "text-slate-400 hover:text-white"
@@ -491,7 +491,7 @@ function LoginContent() {
             {errorMessage && (
               <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-200 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                <span>{errorMessage}</span>
+                <span className="min-w-0 break-words">{errorMessage}</span>
               </div>
             )}
 
@@ -499,7 +499,7 @@ function LoginContent() {
               <div className="p-3 rounded-xl bg-emerald-950/60 border border-emerald-800 text-emerald-200 text-xs space-y-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                  <span>{successMessage}</span>
+                  <span className="min-w-0 break-words">{successMessage}</span>
                 </div>
                 {devResetHint && (
                   <button
@@ -706,8 +706,8 @@ function LoginContent() {
               </form>
             )}
 
-        <div className="pt-3 border-t border-slate-800 flex items-center justify-center gap-2 text-[11px] text-slate-500">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+        <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-center gap-2 text-center text-[11px] text-slate-500">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
           <span>Signed HttpOnly Cookie &amp; RBAC Enforced Server-Side</span>
         </div>
       </div>

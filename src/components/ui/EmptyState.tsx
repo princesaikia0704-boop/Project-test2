@@ -29,7 +29,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center text-center py-16 px-6 space-y-4",
+        "flex flex-col items-center justify-center text-center py-10 sm:py-16 px-4 sm:px-6 space-y-4",
         className
       )}
     >

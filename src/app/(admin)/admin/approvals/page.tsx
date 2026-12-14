@@ -186,8 +186,8 @@ export default function ApprovalsPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ui-border pb-4">
-        <div>
-          <h1 className="text-2xl font-black text-ui-ink">Manager Approvals Portal</h1>
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-black text-ui-ink">Manager Approvals Portal</h1>
           <p className="text-xs text-ui-muted mt-0.5">
             Review department purchase requisitions and inspect department-wide order history.
           </p>
@@ -207,20 +207,20 @@ export default function ApprovalsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-ui-border pb-1">
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 border-b border-ui-border pb-2">
         <button
           type="button"
           onClick={() => setActiveTab("pending")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition ${
+          className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2 flex-1 lg:flex-initial text-xs font-bold rounded-lg transition ${
             activeTab === "pending"
               ? "bg-ui-accent text-ui-accent-ink shadow"
               : "text-ui-body hover:text-ui-ink hover:bg-ui-card"
           }`}
         >
-          <ClipboardCheck className="w-4 h-4" />
+          <ClipboardCheck className="w-4 h-4 shrink-0" />
           <span>Pending Approvals</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
               activeTab === "pending" ? "bg-white/20 text-white" : "bg-ui-subtle text-ui-body border border-ui-border"
             }`}
           >
@@ -231,16 +231,16 @@ export default function ApprovalsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("history")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition ${
+          className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2 flex-1 lg:flex-initial text-xs font-bold rounded-lg transition ${
             activeTab === "history"
               ? "bg-ui-accent text-ui-accent-ink shadow"
               : "text-ui-body hover:text-ui-ink hover:bg-ui-card"
           }`}
         >
-          <History className="w-4 h-4" />
+          <History className="w-4 h-4 shrink-0" />
           <span>Department Order History</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
               activeTab === "history" ? "bg-white/20 text-white" : "bg-ui-subtle text-ui-body border border-ui-border"
             }`}
           >
@@ -266,7 +266,7 @@ export default function ApprovalsPage() {
               ? "There are no orders pending approval for your department right now."
               : "No orders have been placed in your department yet."
           }
-          className="bg-ui-card rounded-xl border border-ui-border p-16 shadow-sm"
+          className="bg-ui-card rounded-xl border border-ui-border p-8 sm:p-16 shadow-sm"
         />
       ) : (
         /* Orders List */
@@ -281,13 +281,13 @@ export default function ApprovalsPage() {
                 data-testid={`approval-card-${order.id}`}
                 className="bg-ui-card rounded-xl border border-ui-border shadow-sm overflow-hidden transition-all hover:border-ui-accent/40"
               >
-                <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
                   {/* Order Info */}
-                  <div className="flex flex-wrap items-center gap-4 flex-1">
+                  <div className="flex flex-wrap items-center gap-3 sm:gap-4 flex-1 min-w-0">
                     <button
                       type="button"
                       onClick={() => toggleExpand(order.id)}
-                      className="text-ui-muted hover:text-ui-ink p-1"
+                      className="text-ui-muted hover:text-ui-ink p-1 shrink-0"
                       aria-label={isExpanded ? "Collapse details" : "Expand details"}
                     >
                       {isExpanded ? (
@@ -298,8 +298,8 @@ export default function ApprovalsPage() {
                     </button>
 
                     {/* Order Reference */}
-                    <div>
-                      <span className="font-mono text-xs font-bold text-ui-ink block">
+                    <div className="min-w-0">
+                      <span className="font-mono text-xs font-bold text-ui-ink block break-all">
                         {order.orderNumber || `#${order.id.slice(0, 8)}`}
                       </span>
                       <span className="text-[10px] text-ui-muted font-mono">
@@ -308,31 +308,31 @@ export default function ApprovalsPage() {
                     </div>
 
                     {/* Requester */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 max-w-full">
                       <User className="w-3.5 h-3.5 text-ui-muted shrink-0" />
-                      <div>
-                        <span className="text-xs font-semibold text-ui-body block">
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-ui-body block truncate">
                           {order.userName || order.userId}
                         </span>
                         {order.userEmail && (
-                          <span className="text-[10px] text-ui-muted">{order.userEmail}</span>
+                          <span className="text-[10px] text-ui-muted block truncate">{order.userEmail}</span>
                         )}
                       </div>
                     </div>
 
                     {/* Department */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 max-w-full">
                       <Building2 className="w-3.5 h-3.5 text-ui-muted shrink-0" />
-                      <span className="text-xs text-ui-body">
+                      <span className="text-xs text-ui-body break-words">
                         {order.departmentName || order.departmentId}
                       </span>
                     </div>
 
                     {/* Status Badge */}
-                    <div><StatusBadge status={order.status} /></div>
+                    <div className="shrink-0"><StatusBadge status={order.status} /></div>
 
                     {/* Total */}
-                    <div>
+                    <div className="shrink-0">
                       <span className="text-[10px] text-ui-muted font-medium block">Total</span>
                       <span className="text-sm font-black text-ui-ink tabular-nums">
                         {formatCurrency(order.totalCents)}
@@ -340,7 +340,7 @@ export default function ApprovalsPage() {
                     </div>
 
                     {/* Date */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <Clock className="w-3.5 h-3.5 text-ui-muted shrink-0" />
                       <span className="text-[10px] text-ui-muted">
                         {formatDate(order.createdAt)}
@@ -350,13 +350,13 @@ export default function ApprovalsPage() {
 
                   {/* Action Buttons for Pending Orders */}
                   {order.status === "PENDING_APPROVAL" && (
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto shrink-0">
                       <button
                         type="button"
                         data-testid={`approve-btn-${order.id}`}
                         onClick={() => handleDecision(order.id, "APPROVE")}
                         disabled={isProcessing}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition disabled:opacity-50"
+                        className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition disabled:opacity-50"
                       >
                         {isProcessing ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -370,7 +370,7 @@ export default function ApprovalsPage() {
                         data-testid={`reject-btn-${order.id}`}
                         onClick={() => openRejectModal(order)}
                         disabled={isProcessing}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg ui-badge-danger text-xs font-bold hover:opacity-90 transition disabled:opacity-50"
+                        className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg ui-badge-danger text-xs font-bold hover:opacity-90 transition disabled:opacity-50"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         Reject
@@ -381,7 +381,7 @@ export default function ApprovalsPage() {
 
                 {/* Expanded Order Items */}
                 {isExpanded && (
-                  <div className="border-t border-ui-divider bg-ui-subtle px-4 py-3 space-y-3">
+                  <div className="border-t border-ui-divider bg-ui-subtle px-3.5 sm:px-4 py-3 space-y-3">
                     {order.notes && order.notes.trim() && (
                       <div
                         data-testid={`order-notes-${order.id}`}
@@ -407,7 +407,7 @@ export default function ApprovalsPage() {
                           {order.items.map((item) => (
                             <div
                               key={item.id}
-                              className="flex items-center gap-3 bg-ui-card rounded-lg border border-ui-border p-3"
+                              className="flex flex-wrap sm:flex-nowrap items-center gap-3 bg-ui-card rounded-lg border border-ui-border p-3"
                             >
                               <div className="w-8 h-8 rounded-lg bg-ui-image flex items-center justify-center shrink-0">
                                 <Package className="w-4 h-4 text-ui-muted" />
@@ -420,7 +420,7 @@ export default function ApprovalsPage() {
                                   Qty: {item.quantity} × {formatCurrency(item.unitPriceCents)}
                                 </span>
                               </div>
-                              <span className="text-xs font-bold text-ui-ink tabular-nums">
+                              <span className="text-xs font-bold text-ui-ink tabular-nums shrink-0 ml-auto">
                                 {formatCurrency(item.quantity * item.unitPriceCents)}
                               </span>
                             </div>
@@ -441,15 +441,15 @@ export default function ApprovalsPage() {
       {/* Modal for Entering Rejection Reason */}
       {rejectingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-ui-card rounded-2xl border border-ui-border max-w-md w-full shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-ui-divider">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg ui-badge-danger flex items-center justify-center">
+          <div className="bg-ui-card rounded-2xl border border-ui-border max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-ui-divider">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-lg ui-badge-danger flex items-center justify-center shrink-0">
                   <XCircle className="w-4 h-4" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="font-bold text-sm text-ui-ink">Reject Order Requisition</h3>
-                  <p className="text-xs text-ui-muted">
+                  <p className="text-xs text-ui-muted truncate">
                     Order {rejectingOrder.orderNumber || `#${rejectingOrder.id.slice(0, 8)}`}
                   </p>
                 </div>
@@ -457,7 +457,7 @@ export default function ApprovalsPage() {
               <button
                 type="button"
                 onClick={() => setRejectingOrder(null)}
-                className="text-ui-muted hover:text-ui-ink p-1"
+                className="text-ui-muted hover:text-ui-ink p-1 shrink-0"
               >
                 ✕
               </button>
@@ -479,22 +479,22 @@ export default function ApprovalsPage() {
                 autoFocus
               />
               {rejectionError && (
-                <p className="text-xs text-rose-600 dark:text-rose-400 mt-1 font-medium">{rejectionError}</p>
+                <p className="text-xs text-rose-600 dark:text-rose-400 mt-1 font-medium break-words">{rejectionError}</p>
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-ui-divider">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2 border-t border-ui-divider">
               <button
                 type="button"
                 onClick={() => setRejectingOrder(null)}
-                className="px-3.5 py-2 rounded-lg border border-ui-border bg-ui-card text-xs font-semibold text-ui-body hover:bg-ui-subtle transition"
+                className="w-full sm:w-auto px-3.5 py-2 rounded-lg border border-ui-border bg-ui-card text-xs font-semibold text-ui-body hover:bg-ui-subtle transition"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmRejection}
-                className="px-4 py-2 rounded-lg bg-rose-600 text-xs font-bold text-white hover:bg-rose-700 transition"
+                className="w-full sm:w-auto px-4 py-2 rounded-lg bg-rose-600 text-xs font-bold text-white hover:bg-rose-700 transition"
               >
                 Confirm Rejection
               </button>

@@ -85,7 +85,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
     <span
       data-testid={config.testId}
       className={cn(
-        "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold",
+        "inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap",
         config.classes,
         className
       )}

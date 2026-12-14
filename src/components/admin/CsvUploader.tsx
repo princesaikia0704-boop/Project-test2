@@ -184,7 +184,7 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({
             if (!isDisabled) fileInputRef.current?.click();
           }}
           className={cn(
-            "relative flex flex-col items-center justify-center gap-3 px-6 py-10 border-2 border-dashed rounded-xl transition-all duration-200",
+            "relative flex flex-col items-center justify-center gap-3 px-4 sm:px-6 py-8 sm:py-10 border-2 border-dashed rounded-xl transition-all duration-200",
             isDisabled
               ? "border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/40 opacity-60 cursor-not-allowed"
               : isDragOver
@@ -197,8 +197,8 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({
           {selectedFile ? (
             <>
               <FileSpreadsheet className="w-10 h-10 text-emerald-500 dark:text-emerald-400" />
-              <div className="text-center">
-                <p className="text-sm font-semibold text-slate-900 dark:text-white">{selectedFile.name}</p>
+              <div className="text-center min-w-0 max-w-full">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white break-all">{selectedFile.name}</p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {(selectedFile.size / 1024).toFixed(1)} KB • Ready to upload
                 </p>
@@ -248,8 +248,8 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({
           className="flex items-start gap-3 px-4 py-3 bg-red-50 dark:bg-rose-950/60 border border-red-200 dark:border-rose-800 rounded-lg"
         >
           <AlertCircle className="w-5 h-5 text-red-500 dark:text-rose-400 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="text-sm font-medium text-red-800 dark:text-rose-200">{errorMessage}</p>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-red-800 dark:text-rose-200 break-words">{errorMessage}</p>
           </div>
           <button
             onClick={handleReset}
@@ -299,14 +299,14 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({
       )}
 
       {/* Action Buttons */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
         {selectedFile && !isDisabled && (status === "idle" || status === "error") && (
           <button
             data-testid="csv-uploader-upload-btn"
             type="button"
             disabled={isDisabled}
             onClick={handleUpload}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-ui-accent-ink bg-ui-accent hover:bg-ui-accent-hover active:scale-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-ui-accent-ink bg-ui-accent hover:bg-ui-accent-hover active:scale-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Upload className="w-4 h-4" />
             Upload & Import
@@ -318,7 +318,7 @@ export const CsvUploader: React.FC<CsvUploaderProps> = ({
             data-testid="csv-uploader-reset-btn"
             type="button"
             onClick={handleReset}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium text-ui-body bg-ui-card border border-ui-border hover:bg-ui-subtle transition-colors"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium text-ui-body bg-ui-card border border-ui-border hover:bg-ui-subtle transition-colors"
           >
             {status === "success" ? "Upload Another" : "Clear"}
           </button>

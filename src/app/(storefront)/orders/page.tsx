@@ -83,7 +83,7 @@ function OrdersContent() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ui-border pb-3">
         <div>
-          <h1 className="text-2xl font-black text-ui-ink">Personal Order History</h1>
+          <h1 className="text-xl sm:text-2xl font-black text-ui-ink">Personal Order History</h1>
           <p className="text-xs text-ui-muted">
             Track lifecycle approval states and cancel pending supply requests.
           </p>
@@ -93,12 +93,12 @@ function OrdersContent() {
       {showConfirmationBanner && (
         <div
           data-testid="order-confirmation-banner"
-          className="p-4 ui-badge-success rounded-xl text-xs flex items-start gap-3 shadow-sm"
+          className="p-3.5 sm:p-4 ui-badge-success rounded-xl text-xs flex items-start gap-3 shadow-sm"
         >
           <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="font-bold text-sm">Order placed successfully!</p>
-            <p className="mt-0.5">
+            <p className="mt-0.5 break-words">
               {placedOrder
                 ? `Your supply requisition (${matchedPlacedOrder?.orderNumber || placedOrder}) has been submitted and is listed below.`
                 : "Your supply requisition has been submitted and is listed below."}
@@ -135,12 +135,12 @@ function OrdersContent() {
               <div
                 key={order.id}
                 data-testid={`order-card-${order.id}`}
-                className="bg-ui-card rounded-xl border border-ui-border p-5 shadow-sm space-y-3"
+                className="bg-ui-card rounded-xl border border-ui-border p-4 sm:p-5 shadow-sm space-y-3"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-ui-divider pb-3">
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono font-bold text-sm text-ui-ink">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-ui-divider pb-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                      <span className="font-mono font-bold text-sm text-ui-ink break-all">
                         {order.orderNumber || order.id}
                       </span>
                       <StatusBadge status={order.status} />
@@ -156,19 +156,19 @@ function OrdersContent() {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-4">
-                    {isPending && (
+                  {isPending && (
+                    <div className="flex items-center gap-4 shrink-0">
                       <button
                         type="button"
                         data-testid="cancel-order-btn"
                         onClick={() => handleCancelOrder(order.id)}
                         disabled={cancellingId === order.id}
-                        className="px-3 py-1.5 rounded-lg ui-badge-danger text-xs font-semibold hover:opacity-90 transition"
+                        className="w-full sm:w-auto px-3 py-1.5 rounded-lg ui-badge-danger text-xs font-semibold hover:opacity-90 transition"
                       >
                         {cancellingId === order.id ? "Cancelling..." : "Cancel Order"}
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Rejection Reason Banner (Per T2-F18-05) */}
@@ -178,9 +178,9 @@ function OrdersContent() {
                     className="p-3 ui-badge-danger rounded-lg text-xs flex items-start gap-2"
                   >
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <span className="font-semibold block">Manager Rejection Comment:</span>
-                      <p className="mt-0.5">{order.rejectionReason}</p>
+                      <p className="mt-0.5 break-words">{order.rejectionReason}</p>
                     </div>
                   </div>
                 )}

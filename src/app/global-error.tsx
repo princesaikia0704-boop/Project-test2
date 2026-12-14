@@ -16,10 +16,11 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
     <html lang="en">
       <head>
         <style>{`
+          *, *::before, *::after { box-sizing: border-box; }
           :root { color-scheme: light dark; }
           body { margin: 0; background: #f8fafc; color: #0f172a; font-family: system-ui, sans-serif; }
-          .ge-desc { color: #64748b; }
-          .ge-id { color: #94a3b8; }
+          .ge-desc { color: #64748b; overflow-wrap: anywhere; }
+          .ge-id { color: #94a3b8; overflow-wrap: anywhere; }
           .ge-btn { background: #0f172a; color: #ffffff; }
           @media (prefers-color-scheme: dark) {
             body { background: #020617; color: #f8fafc; }

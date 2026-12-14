@@ -50,7 +50,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <div
       data-testid={`product-card-${product.id}`}
-      className="group relative flex flex-col rounded-xl border border-ui-border bg-ui-card p-4 shadow-sm hover:shadow-md hover:border-ui-accent/40 transition-all duration-200"
+      className="group relative flex flex-col rounded-xl border border-ui-border bg-ui-card p-3.5 sm:p-4 shadow-sm hover:shadow-md hover:border-ui-accent/40 transition-all duration-200 min-w-0"
     >
       {/* Product Image & Stock Badge Overlay */}
       <div className="relative aspect-square w-full mb-3 rounded-lg overflow-hidden bg-ui-image border border-ui-divider flex items-center justify-center">
@@ -71,30 +71,30 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         )}
 
         {/* Stock Status Badge */}
-        <div className="absolute top-2 right-2">
+        <div className="absolute top-2 right-2 max-w-[calc(100%-1rem)]">
           {isOutOfStock ? (
             <span
               data-testid="badge-out-of-stock"
-              className="ui-badge-danger inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
+              className="ui-badge-danger inline-flex items-center gap-1 max-w-full rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
             >
-              <XCircle className="w-3.5 h-3.5" />
-              Out of Stock
+              <XCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Out of Stock</span>
             </span>
           ) : isLowStock ? (
             <span
               data-testid="badge-low-stock"
-              className="ui-badge-warning inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
+              className="ui-badge-warning inline-flex items-center gap-1 max-w-full rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
             >
-              <AlertCircle className="w-3.5 h-3.5" />
-              Low Stock: {product.stockQuantity} left
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Low Stock: {product.stockQuantity} left</span>
             </span>
           ) : (
             <span
               data-testid="badge-in-stock"
-              className="ui-badge-success inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
+              className="ui-badge-success inline-flex items-center gap-1 max-w-full rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-sm"
             >
-              <PackageCheck className="w-3.5 h-3.5" />
-              In Stock
+              <PackageCheck className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">In Stock</span>
             </span>
           )}
         </div>
@@ -122,9 +122,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         {/* Add to Cart Controls */}
         <div className="pt-3 border-t border-ui-divider mt-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
             {/* Quantity Stepper */}
-            <div className="flex items-center rounded-lg border border-ui-border bg-ui-subtle p-0.5">
+            <div className="flex items-center rounded-lg border border-ui-border bg-ui-subtle p-0.5 shrink-0">
               <button
                 type="button"
                 onClick={handleDecrement}
@@ -157,7 +157,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               data-testid="add-to-cart-btn"
               onClick={handleAdd}
               disabled={isOutOfStock || !product.isActive || isAdding}
-              className={`flex-1 flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-all ${
                 isOutOfStock
                   ? "bg-ui-subtle border border-ui-border cursor-not-allowed text-ui-muted"
                   : isAdding
@@ -165,8 +165,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     : "bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink active:scale-95 shadow-sm"
               }`}
             >
-              <ShoppingCart className="w-3.5 h-3.5" />
-              <span>{isOutOfStock ? "Unavailable" : isAdding ? "Added!" : "Add to Cart"}</span>
+              <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{isOutOfStock ? "Unavailable" : isAdding ? "Added!" : "Add to Cart"}</span>
             </button>
           </div>
         </div>

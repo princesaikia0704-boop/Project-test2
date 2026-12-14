@@ -4,7 +4,7 @@
  */
 
 import { Redis } from "@upstash/redis/cloudflare";
-import { isServiceMocked } from "@/lib/mock/utils";
+import { isMockKey, isServiceMocked } from "@/lib/mock/utils";
 
 export interface IdempotencyEntry<T = unknown> {
   status: number;
@@ -109,6 +109,21 @@ declare global {
   var _redisClient: IRedisClient | undefined;
 }
 
+function createUnconfiguredRedisClient(): IRedisClient {
+  const fail = async (): Promise<never> => {
+    throw new Error("Upstash Redis credentials are not configured");
+  };
+  return {
+    get: fail,
+    set: fail,
+    del: fail,
+    incr: fail,
+    expire: fail,
+    ttl: fail,
+    flushall: fail,
+  };
+}
+
 function createRedisClient(): IRedisClient {
   if (isServiceMocked("redis")) {
     if (!globalThis._redisClient) {
@@ -117,9 +132,15 @@ function createRedisClient(): IRedisClient {
     return globalThis._redisClient;
   }
 
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token || isMockKey(url) || isMockKey(token)) {
+    return createUnconfiguredRedisClient();
+  }
+
   const liveClient = new Redis({
-    url: process.env.UPSTASH_REDIS_REST_URL!,
-    token: process.env.UPSTASH_REDIS_REST_TOKEN!,
+    url,
+    token,
   });
 
   return liveClient as unknown as IRedisClient;
@@ -127,16 +148,23 @@ function createRedisClient(): IRedisClient {
 
 export const redis = createRedisClient();
 
-export function getIdempotencyKey(userId: string, key: string): string {
-  return `idemp:${userId}:${key}`;
+export function getIdempotencyKey(
+  userId: string,
+  method: string,
+  pathname: string,
+  key: string
+): string {
+  return `idemp:${userId}:${method.toUpperCase()}:${pathname}:${key}`;
 }
 
 export async function acquireIdempotencyLock(
   userId: string,
+  method: string,
+  pathname: string,
   key: string,
   ttlSeconds = 30
 ): Promise<{ acquired: boolean; existing?: IdempotencyEntry }> {
-  const cacheKey = getIdempotencyKey(userId, key);
+  const cacheKey = getIdempotencyKey(userId, method, pathname, key);
   const existing = await redis.get<IdempotencyEntry>(cacheKey);
 
   if (existing) {
@@ -160,12 +188,14 @@ export async function acquireIdempotencyLock(
 
 export async function saveIdempotencyResponse(
   userId: string,
+  method: string,
+  pathname: string,
   key: string,
   status: number,
   data: unknown,
   ttlSeconds = 86400
 ): Promise<void> {
-  const cacheKey = getIdempotencyKey(userId, key);
+  const cacheKey = getIdempotencyKey(userId, method, pathname, key);
   const completedPayload: IdempotencyEntry = {
     status,
     data,
@@ -175,7 +205,12 @@ export async function saveIdempotencyResponse(
   await redis.set(cacheKey, completedPayload, { ex: ttlSeconds });
 }
 
-export async function releaseIdempotencyLock(userId: string, key: string): Promise<void> {
-  const cacheKey = getIdempotencyKey(userId, key);
+export async function releaseIdempotencyLock(
+  userId: string,
+  method: string,
+  pathname: string,
+  key: string
+): Promise<void> {
+  const cacheKey = getIdempotencyKey(userId, method, pathname, key);
   await redis.del(cacheKey);
 }

@@ -4,7 +4,7 @@
  * resolves department foreign keys safely, and maps PostgreSQL errors cleanly.
  */
 
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { isSessionSigningConfigured } from "@/lib/auth/session";
 import { logSecurityEvent } from "@/lib/security/logger";
@@ -48,9 +48,13 @@ export function checkSessionSigningReady(context: {
  * Prevents foreign-key crashes when the departments table has not been seeded yet.
  */
 export async function resolveSafeDepartmentId(
-  preferredDepartmentId: string,
+  preferredDepartmentId: string | null,
   strictRequested: boolean
 ): Promise<{ ok: true; departmentId: string | null } | { ok: false; message: string }> {
+  if (!preferredDepartmentId) {
+    return { ok: true, departmentId: null };
+  }
+
   const matched = await db
     .select({ id: schema.departments.id })
     .from(schema.departments)
@@ -65,15 +69,9 @@ export async function resolveSafeDepartmentId(
     return { ok: false, message: "Selected department does not exist" };
   }
 
-  const fallback = await db
-    .select({ id: schema.departments.id })
-    .from(schema.departments)
-    .orderBy(asc(schema.departments.createdAt))
-    .limit(1);
-
   return {
     ok: true,
-    departmentId: fallback[0]?.id ?? null,
+    departmentId: null,
   };
 }
 

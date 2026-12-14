@@ -16,6 +16,8 @@ import { extractPgUniqueError } from "@/lib/auth/db-auth-utils";
 import { dispatchNotificationEvent } from "@/lib/notifications/dispatch";
 import { withSchemaRecovery } from "@/lib/db/ensure-schema";
 
+const PG_MAX_INT = 2_147_483_647;
+
 export class DomainError extends Error {
   constructor(
     public override name: string,
@@ -154,7 +156,11 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
 
         for (const item of sortedItems) {
           const prod = mockDataStore.getProductById(item.productId)!;
-          calculatedTotalCents += prod.priceCents * item.quantity;
+          const lineTotal = prod.priceCents * item.quantity;
+          if (!Number.isSafeInteger(lineTotal) || lineTotal > PG_MAX_INT || calculatedTotalCents + lineTotal > PG_MAX_INT) {
+            throw new DomainError("IntegerOverflow", "Order total exceeds maximum allowed integer value", 400);
+          }
+          calculatedTotalCents += lineTotal;
           itemsData.push({
             productId: item.productId,
             quantity: item.quantity,
@@ -257,6 +263,9 @@ export async function createOrderWithACID(input: CreateOrderInput): Promise<Crea
             for (const item of sortedItems) {
               const prod = productMap.get(item.productId)!;
               const lineTotal = prod.priceCents * item.quantity;
+              if (!Number.isSafeInteger(lineTotal) || lineTotal > PG_MAX_INT || calculatedTotalCents + lineTotal > PG_MAX_INT) {
+                throw new DomainError("IntegerOverflow", "Order total exceeds maximum allowed integer value", 400);
+              }
               calculatedTotalCents += lineTotal;
               itemsData.push({
                 productId: item.productId,
@@ -397,7 +406,7 @@ export async function approveOrder(
     throw new DomainError("OrderNotFound", `Order ${orderId} not found`, 404);
   }
 
-  // Enforce department isolation for Managers & prevent self-approval
+  // Enforce department isolation & prevent self-approval for Managers (Admins can decide on any order)
   if (actorContext) {
     if (
       actorContext.role === "MANAGER" &&
@@ -406,7 +415,10 @@ export async function approveOrder(
       throw new DomainError("Forbidden", "Cannot approve order outside your department", 403);
     }
     const normalizedActorId = normalizeUserUuid(managerUserId);
-    if (order.userId === managerUserId || order.userId === normalizedActorId) {
+    if (
+      actorContext.role !== "ADMIN" &&
+      (order.userId === managerUserId || order.userId === normalizedActorId)
+    ) {
       throw new DomainError("Forbidden", "Cannot approve your own purchase order", 403);
     }
   }
@@ -483,7 +495,10 @@ export async function rejectOrder(
       throw new DomainError("Forbidden", "Cannot reject order outside your department", 403);
     }
     const normalizedActorId = normalizeUserUuid(managerUserId);
-    if (order.userId === managerUserId || order.userId === normalizedActorId) {
+    if (
+      actorContext.role !== "ADMIN" &&
+      (order.userId === managerUserId || order.userId === normalizedActorId)
+    ) {
       throw new DomainError("Forbidden", "Cannot reject your own purchase order via approval endpoint", 403);
     }
   }

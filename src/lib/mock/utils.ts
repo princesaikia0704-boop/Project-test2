@@ -67,6 +67,25 @@ export function isDatabaseMocked(): boolean {
 export function isServiceMocked(
   service: "neon" | "redis" | "qstash" | "r2" | "resend"
 ): boolean {
+  if (process.env.NODE_ENV === "production") {
+    // Allow Next.js static build analysis when deploy-time service env vars are not present
+    if (process.env.NEXT_PHASE === "phase-production-build") {
+      return true;
+    }
+
+    if (service === "neon") {
+      return isDatabaseMocked();
+    }
+
+    if (process.env.ENABLE_MOCK_SERVICES === "true") {
+      throw new Error(
+        "Mock service mode (ENABLE_MOCK_SERVICES=true) is strictly prohibited in production."
+      );
+    }
+
+    return false;
+  }
+
   if (process.env.ENABLE_MOCK_SERVICES === "true") return true;
 
   switch (service) {

@@ -58,6 +58,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     const result = await processNotificationPayload(parsed.data);
 
+    if (!result.sent && !result.skipped) {
+      return NextResponse.json(
+        {
+          error: "NotificationDeliveryFailed",
+          message: result.reason || "Failed to deliver notification email",
+          sent: false,
+          skipped: false,
+          dispatched: false,
+          channel: result.channel,
+          type: parsed.data.type,
+          subject: result.subject,
+          ...(result.recipient ? { recipient: result.recipient } : {}),
+          ...(result.reason ? { reason: result.reason } : {}),
+        },
+        { status: 502 }
+      );
+    }
+
     return NextResponse.json(
       {
         sent: result.sent,

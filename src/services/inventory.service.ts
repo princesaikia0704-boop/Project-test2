@@ -12,7 +12,10 @@ import { Product } from "@/lib/db/schema";
 import { DomainError } from "@/services/order.service";
 import { dispatchNotificationEvent } from "@/lib/notifications/dispatch";
 import { isDatabaseMocked } from "@/lib/mock/utils";
+import { extractPgErrorCode } from "@/lib/auth/db-auth-utils";
 import { isUuid } from "@/lib/utils";
+
+const PG_MAX_INT = 2_147_483_647;
 
 export interface StockAdjustmentInput {
   productId: string;
@@ -71,6 +74,17 @@ export async function adjustProductStock(
     if (!Number.isInteger(input.delta)) {
       throw new DomainError("ValidationError", "Delta must be an integer", 400);
     }
+    if (
+      input.delta < -PG_MAX_INT ||
+      input.delta > PG_MAX_INT ||
+      product.stockQuantity + input.delta > PG_MAX_INT
+    ) {
+      throw new DomainError(
+        "IntegerOverflow",
+        "Stock quantity exceeds maximum allowed 32-bit integer limit",
+        400
+      );
+    }
     const deltaValue = input.delta;
     try {
       if (isDatabaseMocked()) {
@@ -110,6 +124,16 @@ export async function adjustProductStock(
         updatedProduct = txRes.saved;
       }
     } catch (err: unknown) {
+      if (err instanceof DomainError) {
+        throw err;
+      }
+      if (extractPgErrorCode(err) === "22003") {
+        throw new DomainError(
+          "IntegerOverflow",
+          "Stock quantity exceeds maximum allowed 32-bit integer limit",
+          400
+        );
+      }
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("INSUFFICIENT_STOCK")) {
         throw new DomainError("NegativeStockError", "Stock quantity cannot be less than 0", 400);
@@ -124,6 +148,13 @@ export async function adjustProductStock(
   } else if (typeof input.newQuantity === "number") {
     if (!Number.isInteger(input.newQuantity) || input.newQuantity < 0) {
       throw new DomainError("NegativeStockError", "Stock quantity cannot be less than 0", 400);
+    }
+    if (input.newQuantity > PG_MAX_INT) {
+      throw new DomainError(
+        "IntegerOverflow",
+        "Stock quantity exceeds maximum allowed 32-bit integer limit",
+        400
+      );
     }
     targetStock = input.newQuantity;
     if (isDatabaseMocked()) {

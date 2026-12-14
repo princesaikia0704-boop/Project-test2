@@ -47,6 +47,7 @@ export type DynamicApiRouteHandler<TContext> = (
 export type ApiRouteHandler<TContext = unknown> = DynamicApiRouteHandler<TContext>;
 
 const verifiedAuthMap = new WeakMap<NextRequest, AuthenticatedUser>();
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
  * Retrieves the cryptographically verified user attached by withApiReliability,
@@ -97,12 +98,14 @@ export function createErrorResponse(
 
 async function bestEffortSaveIdempotency(
   userId: string,
+  method: string,
+  pathname: string,
   key: string,
   status: number,
   data: unknown
 ): Promise<void> {
   try {
-    await saveIdempotencyResponse(userId, key, status, data);
+    await saveIdempotencyResponse(userId, method, pathname, key, status, data);
   } catch (err) {
     console.warn(
       "[api-handler] Failed to persist idempotency response:",
@@ -111,9 +114,14 @@ async function bestEffortSaveIdempotency(
   }
 }
 
-async function bestEffortReleaseIdempotency(userId: string, key: string): Promise<void> {
+async function bestEffortReleaseIdempotency(
+  userId: string,
+  method: string,
+  pathname: string,
+  key: string
+): Promise<void> {
   try {
-    await releaseIdempotencyLock(userId, key);
+    await releaseIdempotencyLock(userId, method, pathname, key);
   } catch (err) {
     console.warn(
       "[api-handler] Failed to release idempotency lock:",
@@ -200,29 +208,53 @@ export function withApiReliability<TContext = unknown>(
       }
     }
 
-    // 3. Idempotency Key Handling (F05)
+    // 3. Idempotency Key Handling (F05): scoped to authenticated mutating requests with requireIdempotency
+    const requestMethod = req.method.toUpperCase();
+    const isMutatingMethod = MUTATING_METHODS.has(requestMethod);
     const rawIdempKey =
       req.headers.get("idempotency-key") ||
       req.headers.get("Idempotency-Key");
     const idempotencyKey = rawIdempKey ? rawIdempKey.trim().slice(0, 256) : null;
 
-    if (requireIdempotency && !idempotencyKey) {
-      return createErrorResponse(
-        "MissingIdempotencyKey",
-        "Header Idempotency-Key is required for checkout",
-        400
-      );
+    if (requireIdempotency && isMutatingMethod) {
+      if (!authUser?.id) {
+        return createErrorResponse(
+          "Unauthorized",
+          "Authentication required for idempotent requests",
+          401
+        );
+      }
+      if (!idempotencyKey) {
+        return createErrorResponse(
+          "MissingIdempotencyKey",
+          "Header Idempotency-Key is required for checkout",
+          400
+        );
+      }
     }
 
-    const effectiveUserId = authUser?.id || "anonymous";
+    const useIdempotency = Boolean(
+      requireIdempotency && isMutatingMethod && authUser?.id && idempotencyKey
+    );
+    const idempotentUserId = authUser?.id ?? null;
     let lockAcquired = false;
 
-    if (idempotencyKey) {
+    if (useIdempotency && idempotentUserId && idempotencyKey) {
       try {
-        const lock = await acquireIdempotencyLock(effectiveUserId, idempotencyKey);
+        const lock = await acquireIdempotencyLock(
+          idempotentUserId,
+          requestMethod,
+          pathname,
+          idempotencyKey
+        );
 
         if (!lock.acquired) {
-          const cacheKey = getIdempotencyKey(effectiveUserId, idempotencyKey);
+          const cacheKey = getIdempotencyKey(
+            idempotentUserId,
+            requestMethod,
+            pathname,
+            idempotencyKey
+          );
           const existing = lock.existing ?? (await redis.get<IdempotencyEntry>(cacheKey));
           if (!existing || existing.state === "IN_PROGRESS") {
             return createErrorResponse(
@@ -285,13 +317,15 @@ export function withApiReliability<TContext = unknown>(
       const response = await Promise.race([executionPromise, timeoutPromise]);
       if (timeoutTimer) clearTimeout(timeoutTimer);
 
-      if (idempotencyKey && lockAcquired) {
+      if (useIdempotency && idempotentUserId && idempotencyKey && lockAcquired) {
         if (response.status >= 200 && response.status < 300) {
           try {
             const clone = response.clone();
             const responseData = await clone.json();
             await bestEffortSaveIdempotency(
-              effectiveUserId,
+              idempotentUserId,
+              requestMethod,
+              pathname,
               idempotencyKey,
               response.status,
               responseData
@@ -301,10 +335,20 @@ export function withApiReliability<TContext = unknown>(
               "[api-handler] Failed to cache 2xx idempotency response:",
               cloneErr instanceof Error ? cloneErr.message : String(cloneErr)
             );
-            await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+            await bestEffortReleaseIdempotency(
+              idempotentUserId,
+              requestMethod,
+              pathname,
+              idempotencyKey
+            );
           }
         } else {
-          await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+          await bestEffortReleaseIdempotency(
+            idempotentUserId,
+            requestMethod,
+            pathname,
+            idempotencyKey
+          );
         }
       }
 
@@ -334,13 +378,15 @@ export function withApiReliability<TContext = unknown>(
         if (executionPromise) {
           executionPromise
             .then(async (lateResponse) => {
-              if (!idempotencyKey || !lockAcquired) return;
+              if (!useIdempotency || !idempotentUserId || !idempotencyKey || !lockAcquired) return;
               if (lateResponse.status >= 200 && lateResponse.status < 300) {
                 try {
                   const clone = lateResponse.clone();
                   const lateData = await clone.json();
                   await bestEffortSaveIdempotency(
-                    effectiveUserId,
+                    idempotentUserId,
+                    requestMethod,
+                    pathname,
                     idempotencyKey,
                     lateResponse.status,
                     lateData
@@ -350,10 +396,20 @@ export function withApiReliability<TContext = unknown>(
                     "[api-handler] Failed to parse late 2xx response after timeout:",
                     cloneErr instanceof Error ? cloneErr.message : String(cloneErr)
                   );
-                  await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+                  await bestEffortReleaseIdempotency(
+                    idempotentUserId,
+                    requestMethod,
+                    pathname,
+                    idempotencyKey
+                  );
                 }
               } else {
-                await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+                await bestEffortReleaseIdempotency(
+                  idempotentUserId,
+                  requestMethod,
+                  pathname,
+                  idempotencyKey
+                );
               }
             })
             .catch(async (lateErr) => {
@@ -361,8 +417,13 @@ export function withApiReliability<TContext = unknown>(
                 "[api-handler] Late handler rejection after timeout:",
                 lateErr instanceof Error ? lateErr.message : String(lateErr)
               );
-              if (idempotencyKey && lockAcquired) {
-                await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+              if (useIdempotency && idempotentUserId && idempotencyKey && lockAcquired) {
+                await bestEffortReleaseIdempotency(
+                  idempotentUserId,
+                  requestMethod,
+                  pathname,
+                  idempotencyKey
+                );
               }
             });
         }
@@ -374,8 +435,13 @@ export function withApiReliability<TContext = unknown>(
         );
       }
 
-      if (idempotencyKey && lockAcquired) {
-        await bestEffortReleaseIdempotency(effectiveUserId, idempotencyKey);
+      if (useIdempotency && idempotentUserId && idempotencyKey && lockAcquired) {
+        await bestEffortReleaseIdempotency(
+          idempotentUserId,
+          requestMethod,
+          pathname,
+          idempotencyKey
+        );
       }
 
       const rawErrorMsg =

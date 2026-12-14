@@ -55,7 +55,9 @@ export function verifyCsrfOrigin(req: NextRequest): { ok: true } | { ok: false; 
   // are not vulnerable to ambient browser cookie CSRF; cookie-authenticated browser requests
   // must provide Origin, Referer, or Sec-Fetch-Site: same-origin.
   const hasSessionCookie = Boolean(
-    req.cookies.get("office_store_session")?.value || req.cookies.get("__session")?.value
+    req.cookies.get("office_store_session")?.value ||
+      req.cookies.get("office_store_accounts")?.value ||
+      req.cookies.get("__session")?.value
   );
   const hasBearerAuth = Boolean(req.headers.get("authorization"));
 

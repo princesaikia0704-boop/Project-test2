@@ -16,8 +16,6 @@ import {
   resolveSafeDepartmentId,
 } from "@/lib/auth/db-auth-utils";
 
-const DEFAULT_DEPT_UUID = "10000000-0000-0000-0000-000000000001";
-
 export const POST = withApiReliability(async (req: NextRequest) => {
   const clientIp = extractTrustedClientIp(req);
 
@@ -47,7 +45,7 @@ export const POST = withApiReliability(async (req: NextRequest) => {
   }
 
   const { name, email, password, departmentSlug } = parsed.data;
-  let departmentId = DEFAULT_DEPT_UUID;
+  let departmentId: string | null = null;
   if (departmentSlug) {
     try {
       departmentId = normalizeDepartmentUuid(departmentSlug);

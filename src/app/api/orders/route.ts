@@ -6,6 +6,8 @@ import { createOrderSchema } from "@/lib/validators/order.schema";
 import { classifyOperationalDbError, extractPgErrorCode } from "@/lib/auth/db-auth-utils";
 import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 
+const PG_MAX_INT = 2_147_483_647;
+
 export const POST = withApiReliability(
   async (req: NextRequest) => {
     const authUser = await getRequestAuth(req);
@@ -46,6 +48,15 @@ export const POST = withApiReliability(
       );
     }
 
+    const totalRequestedUnits = parsed.data.items.reduce((sum, item) => sum + item.quantity, 0);
+    if (!Number.isInteger(totalRequestedUnits) || totalRequestedUnits <= 0 || totalRequestedUnits > PG_MAX_INT) {
+      return createErrorResponse(
+        "InvalidQuantity",
+        "Total ordered quantity is outside valid integer bounds",
+        400
+      );
+    }
+
     if (!authUser.departmentId) {
       return createErrorResponse(
         "DepartmentRequired",
@@ -80,6 +91,13 @@ export const POST = withApiReliability(
         return createErrorResponse(err.name, err.message, err.statusCode);
       }
       const pgCode = extractPgErrorCode(err);
+      if (pgCode === "22003") {
+        return createErrorResponse(
+          "IntegerOverflow",
+          "Order quantity or total amount exceeds valid 32-bit integer range",
+          400
+        );
+      }
       if (pgCode === "22P02" || pgCode === "23503") {
         return createErrorResponse(
           "ValidationError",

@@ -11,6 +11,7 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { eq } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 import * as fs from "fs";
 import * as path from "path";
 import * as schema from "../src/lib/db/schema";
@@ -53,6 +54,20 @@ if (!rawDbUrl) {
 }
 if (process.env.MOCK_DATABASE === "true") {
   console.error("❌  MOCK_DATABASE is 'true'. Set it to 'false' in .env.local to seed Neon.");
+  process.exit(1);
+}
+
+const bootstrapPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD?.trim();
+if (!bootstrapPassword) {
+  console.error(
+    "❌  BOOTSTRAP_ADMIN_PASSWORD is required to seed Admin and Manager accounts."
+  );
+  process.exit(1);
+}
+if (bootstrapPassword.length < 12 || bootstrapPassword.length > 72) {
+  console.error(
+    "❌  BOOTSTRAP_ADMIN_PASSWORD must be between 12 and 72 characters."
+  );
   process.exit(1);
 }
 
@@ -100,11 +115,27 @@ async function seed() {
   }
 
   // 4. Users
+  const privilegedPasswordHash = await bcrypt.hash(bootstrapPassword!, 12);
   for (const u of SEED_USERS) {
+    const isPrivileged = u.role === "ADMIN" || u.role === "MANAGER";
     const existing = await db.select().from(schema.users).where(eq(schema.users.id, u.id));
     if (existing.length === 0) {
-      await db.insert(schema.users).values({ id: u.id, clerkId: u.clerkId, email: u.email, name: u.name, role: u.role, departmentId: u.departmentId });
+      await db.insert(schema.users).values({
+        id: u.id,
+        clerkId: u.clerkId,
+        email: u.email,
+        name: u.name,
+        passwordHash: isPrivileged ? privilegedPasswordHash : null,
+        role: u.role,
+        departmentId: u.departmentId,
+      });
       console.log(`  ✅ User: ${u.name} (${u.role})`);
+    } else if (isPrivileged && !existing[0].passwordHash) {
+      await db
+        .update(schema.users)
+        .set({ passwordHash: privilegedPasswordHash, updatedAt: new Date() })
+        .where(eq(schema.users.id, u.id));
+      console.log(`  🔐 Set bootstrap password for existing ${u.role}: ${u.name}`);
     }
   }
 

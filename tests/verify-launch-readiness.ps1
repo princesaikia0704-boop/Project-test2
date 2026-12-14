@@ -317,7 +317,7 @@ Check "R5.8 StorefrontNavbar provides mobile (< 768px) navigation links for Cata
 # ---------------------------------------------------------------------------
 Write-Host "`n--- R6. Admin Portal, UUID Validation & v1 Cleanup ---" -ForegroundColor Yellow
 
-Check "R6.1 admin/catalog/page.tsx renders modalError inside modals, string stock delta, SKU/lowStock/isActive inputs, null SKU normalization" (
+Check "R6.1 admin/catalog/page.tsx renders modalError inside modals, string stock delta, SKU/lowStock/isActive inputs, null SKU normalization, and CsvUploader" (
     $null -ne $catalogPage -and
     $catalogPage -match 'modalError' -and
     $catalogPage -match 'stockInputText' -and
@@ -325,7 +325,7 @@ Check "R6.1 admin/catalog/page.tsx renders modalError inside modals, string stoc
     $catalogPage -match 'product-low-stock-input' -and
     $catalogPage -match 'product-active-checkbox' -and
     $catalogPage -match '\.trim\(\)\s*\|\|\s*null' -and
-    ($catalogPage -notmatch 'CsvUploader')
+    ($catalogPage -match '<CsvUploader')
 )
 
 $uuidFiles = @(

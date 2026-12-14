@@ -5,7 +5,7 @@
  */
 
 import { Resend } from "resend";
-import { isServiceMocked } from "@/lib/mock/utils";
+import { isMockKey, isServiceMocked } from "@/lib/mock/utils";
 
 export interface SendEmailInput {
   to: string;
@@ -52,8 +52,18 @@ export async function sendNotificationEmail(input: SendEmailInput): Promise<Send
     };
   }
 
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey || isMockKey(apiKey)) {
+    return {
+      ok: false,
+      channel: "resend",
+      error: "RESEND_API_KEY is not configured for production email delivery",
+      statusCode: 503,
+    };
+  }
+
   try {
-    const resend = new Resend(process.env.RESEND_API_KEY!.trim());
+    const resend = new Resend(apiKey);
     const response = await resend.emails.send({
       from: getEmailFromAddress(),
       to,

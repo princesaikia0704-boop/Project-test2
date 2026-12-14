@@ -5,7 +5,7 @@
 
 import { Client, Receiver } from "@upstash/qstash";
 import { NextRequest } from "next/server";
-import { isServiceMocked } from "@/lib/mock/utils";
+import { isMockKey, isServiceMocked } from "@/lib/mock/utils";
 
 export interface QStashPublishOptions {
   url: string;
@@ -51,7 +51,19 @@ export function getQStashClient(): IQStashClient {
     return globalThis._qstashClient;
   }
 
-  return new Client({ token: process.env.QSTASH_TOKEN! });
+  const token = process.env.QSTASH_TOKEN?.trim();
+  if (!token || isMockKey(token)) {
+    return {
+      async publishJSON(): Promise<{ messageId: string }> {
+        throw new Error("QSTASH_TOKEN is not configured for live QStash publishing");
+      },
+      async publish(): Promise<{ messageId: string }> {
+        throw new Error("QSTASH_TOKEN is not configured for live QStash publishing");
+      },
+    };
+  }
+
+  return new Client({ token });
 }
 
 export function getQStashReceiver(): Receiver | null {
@@ -59,10 +71,16 @@ export function getQStashReceiver(): Receiver | null {
     return null;
   }
 
+  const currentSigningKey = process.env.QSTASH_CURRENT_SIGNING_KEY?.trim();
+  const nextSigningKey = process.env.QSTASH_NEXT_SIGNING_KEY?.trim();
+  if (!currentSigningKey || isMockKey(currentSigningKey)) {
+    return null;
+  }
+
   if (!globalThis._qstashReceiver) {
     globalThis._qstashReceiver = new Receiver({
-      currentSigningKey: process.env.QSTASH_CURRENT_SIGNING_KEY || "",
-      nextSigningKey: process.env.QSTASH_NEXT_SIGNING_KEY || "",
+      currentSigningKey,
+      nextSigningKey: nextSigningKey && !isMockKey(nextSigningKey) ? nextSigningKey : "",
     });
   }
   return globalThis._qstashReceiver;
@@ -84,12 +102,8 @@ export async function verifySignatureAppRouter(
     return { isValid: false, error: "InvalidSignature" };
   }
 
-  // Mock / Development Verification (NEVER active in production without explicit ENABLE_MOCK_SERVICES="true")
-  const allowMockQueue =
-    isServiceMocked("qstash") &&
-    (process.env.NODE_ENV !== "production" || process.env.ENABLE_MOCK_SERVICES === "true");
-
-  if (allowMockQueue) {
+  // Mock / Development Verification (STRICTLY prohibited in production)
+  if (process.env.NODE_ENV !== "production" && isServiceMocked("qstash")) {
     if (signature === "mock_valid_signature") {
       return { isValid: true };
     }
@@ -97,8 +111,15 @@ export async function verifySignatureAppRouter(
     return { isValid: false, error: "InvalidSignature" };
   }
 
-  // Live Cloud Verification: fail closed if signing keys are missing
-  if (!process.env.QSTASH_CURRENT_SIGNING_KEY) {
+  // Never honor mock signatures in production under any circumstances
+  if (signature === "mock_valid_signature") {
+    return { isValid: false, error: "InvalidSignature" };
+  }
+
+  // Live Cloud Verification: fail closed if signing keys are missing or mock
+  const currentKey = process.env.QSTASH_CURRENT_SIGNING_KEY?.trim();
+  const nextKey = process.env.QSTASH_NEXT_SIGNING_KEY?.trim();
+  if (!currentKey || isMockKey(currentKey) || (nextKey !== undefined && isMockKey(nextKey))) {
     return { isValid: false, error: "InvalidSignature" };
   }
 

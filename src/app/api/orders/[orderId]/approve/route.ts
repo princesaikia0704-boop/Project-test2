@@ -64,7 +64,7 @@ export const POST = withApiReliability(
       return createErrorResponse("OrderNotFound", "Order not found", 404);
     }
 
-    // Enforce department isolation for Managers & disallow self-approval
+    // Enforce department isolation and disallow self-approval for Managers (Admins have unrestricted approval rights)
     if (
       authUser.role === "MANAGER" &&
       (!authUser.departmentId || order.departmentId !== authUser.departmentId)
@@ -90,7 +90,7 @@ export const POST = withApiReliability(
       );
     }
 
-    if (order.userId === authUser.id) {
+    if (authUser.role !== "ADMIN" && order.userId === authUser.id) {
       logSecurityEvent({
         event: "PRIVILEGE_ESCALATION_ATTEMPT",
         severity: "HIGH",
@@ -99,7 +99,7 @@ export const POST = withApiReliability(
         ip: extractTrustedClientIp(req),
         path: req.nextUrl?.pathname,
         method: "POST",
-        reason: `User attempted self-approval on order ${orderId}`,
+        reason: `Manager attempted self-approval on order ${orderId}`,
       });
       return createErrorResponse(
         "Forbidden",

@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 import { mockDataStore, db } from "@/lib/db";
 import { resetSchemaSyncStateForTest } from "@/lib/db/ensure-schema";
-import { isDatabaseMocked } from "@/lib/mock/utils";
+import { isDatabaseMocked, isServiceMocked } from "@/lib/mock/utils";
 import { redis, getIdempotencyKey } from "@/lib/cache/redis";
+import { verifySignatureAppRouter } from "@/lib/queue/qstash";
 import { withApiReliability } from "@/lib/http/api-handler";
 import {
   createOrderWithACID,
@@ -12,18 +13,24 @@ import {
   approveOrder,
 } from "@/services/order.service";
 import { orderRepo } from "@/repositories/order.repo";
+import { productRepo } from "@/repositories/product.repo";
 import { adjustProductStock } from "@/services/inventory.service";
 import { auditRepo } from "@/repositories/audit.repo";
-import { signSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { signSessionToken, SESSION_COOKIE_NAME, ACCOUNTS_COOKIE_NAME } from "@/lib/auth/session";
 import middleware from "@/middleware";
 import { GET as getAuditLogsRoute } from "@/app/api/admin/audit-logs/route";
 import { GET as getProductsRoute } from "@/app/api/products/route";
 import { GET as getOrdersRoute, POST as postOrdersRoute } from "@/app/api/orders/route";
+import { POST as postOrderDecisionRoute } from "@/app/api/orders/[orderId]/approve/route";
 import { GET as getStoreConfigRoute, PATCH as patchStoreConfigRoute } from "@/app/api/admin/store-config/route";
 import { GET as getAdminApprovalsRoute } from "@/app/api/admin/approvals/route";
 import { POST as postLogoutRoute } from "@/app/api/auth/logout/route";
+import { POST as postRegisterRoute } from "@/app/api/auth/register/route";
 import { POST as postForgotPasswordRoute } from "@/app/api/auth/forgot-password/route";
 import { POST as postInventoryImportRoute } from "@/app/api/admin/inventory/import/route";
+import { POST as postNotificationsWorkerRoute } from "@/app/api/workers/notifications/route";
+import { POST as postUploadRoute } from "@/app/api/admin/upload/route";
+import { POST as postStockAdjustRoute } from "@/app/api/admin/products/[productId]/stock/route";
 import { verifyCsrfOrigin } from "@/lib/security/csrf";
 import { isOriginAllowed } from "@/lib/security/cors";
 
@@ -101,6 +108,16 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
         timeoutMs: 120,
       });
 
+      const empId = "30000000-0000-0000-0000-000000000001";
+      const empToken = await signSessionToken({
+        sub: empId,
+        role: "EMPLOYEE",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "alex.chen@company.com",
+        name: "Alex Chen",
+        ver: 1,
+      });
+
       const key = "timeout-lock-key-001";
       const req1 = new NextRequest("https://store.example.com/api/orders", {
         method: "POST",
@@ -109,6 +126,7 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
           origin: "https://store.example.com",
           "idempotency-key": key,
           "x-timeout-ms": "100",
+          cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
         },
       });
 
@@ -116,7 +134,9 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
       expect(res1.status).toBe(504);
 
       // Lock MUST still exist in IN_PROGRESS state so immediate retry returns 409
-      const lockEntry = await redis.get<{ state: string }>(getIdempotencyKey("anonymous", key));
+      const lockEntry = await redis.get<{ state: string }>(
+        getIdempotencyKey(empId, "POST", "/api/orders", key)
+      );
       expect(lockEntry?.state).toBe("IN_PROGRESS");
 
       const req2 = new NextRequest("https://store.example.com/api/orders", {
@@ -125,6 +145,7 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
           host: "store.example.com",
           origin: "https://store.example.com",
           "idempotency-key": key,
+          cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
         },
       });
       const res2 = await wrapped(req2);
@@ -140,6 +161,7 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
           host: "store.example.com",
           origin: "https://store.example.com",
           "idempotency-key": key,
+          cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
         },
       });
       const res3 = await wrapped(req3);
@@ -153,6 +175,15 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
       vi.spyOn(redis, "set").mockRejectedValue(new Error("Redis ECONNREFUSED"));
       vi.spyOn(redis, "del").mockRejectedValue(new Error("Redis ECONNREFUSED"));
 
+      const empToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000001",
+        role: "EMPLOYEE",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "alex.chen@company.com",
+        name: "Alex Chen",
+        ver: 1,
+      });
+
       const wrapped = withApiReliability(
         async () => NextResponse.json({ ok: true }, { status: 200 }),
         { requireIdempotency: true }
@@ -164,6 +195,7 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
           host: "store.example.com",
           origin: "https://store.example.com",
           "idempotency-key": "redis-outage-key",
+          cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
         },
       });
 
@@ -765,6 +797,312 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
       expect(postRes.status).toBe(503);
       const postBody = await postRes.json();
       expect(postBody.error).toBe("ServiceUnavailable");
+    });
+
+    it("allows ADMIN to approve or reject their own order while still blocking MANAGER self-approval", async () => {
+      const productId = "50000000-0000-0000-0000-000000000001"; // Chair ₹350 -> PENDING_APPROVAL
+      const adminId = "30000000-0000-0000-0000-000000000003";
+      const mgrId = "30000000-0000-0000-0000-000000000002";
+
+      const adminOrder1 = await createOrderWithACID({
+        userId: adminId,
+        departmentId: "10000000-0000-0000-0000-000000000005",
+        items: [{ productId, quantity: 1 }],
+      });
+      const adminOrder2 = await createOrderWithACID({
+        userId: adminId,
+        departmentId: "10000000-0000-0000-0000-000000000005",
+        items: [{ productId, quantity: 1 }],
+      });
+      const mgrOrder = await createOrderWithACID({
+        userId: mgrId,
+        departmentId: "10000000-0000-0000-0000-000000000001",
+        items: [{ productId, quantity: 1 }],
+      });
+
+      const adminToken = await signSessionToken({
+        sub: adminId,
+        role: "ADMIN",
+        dept: "10000000-0000-0000-0000-000000000005",
+        email: "david.vance@company.com",
+        name: "David Vance",
+        ver: 1,
+      });
+      const mgrToken = await signSessionToken({
+        sub: mgrId,
+        role: "MANAGER",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "carol.white@company.com",
+        name: "Carol White",
+        ver: 1,
+      });
+
+      const adminApproveRes = await postOrderDecisionRoute(
+        new NextRequest(`https://store.example.com/api/orders/${adminOrder1.orderId}/approve`, {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({ decision: "APPROVE" }),
+        }),
+        { params: Promise.resolve({ orderId: adminOrder1.orderId }) }
+      );
+      expect(adminApproveRes.status).toBe(200);
+
+      const adminRejectRes = await postOrderDecisionRoute(
+        new NextRequest(`https://store.example.com/api/orders/${adminOrder2.orderId}/approve`, {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({ decision: "REJECT", comment: "Adjusted stock" }),
+        }),
+        { params: Promise.resolve({ orderId: adminOrder2.orderId }) }
+      );
+      expect(adminRejectRes.status).toBe(200);
+
+      const mgrSelfRes = await postOrderDecisionRoute(
+        new NextRequest(`https://store.example.com/api/orders/${mgrOrder.orderId}/approve`, {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${mgrToken}`,
+          },
+          body: JSON.stringify({ decision: "APPROVE" }),
+        }),
+        { params: Promise.resolve({ orderId: mgrOrder.orderId }) }
+      );
+      expect(mgrSelfRes.status).toBe(403);
+    });
+  });
+
+  describe("9. Production Fail-Closed, Scoped Idempotency, Registration & Error Mapping", () => {
+    it("scopes idempotency keys to authenticated mutations and skips GET/anonymous callers", async () => {
+      const inner = vi.fn(async () => NextResponse.json({ ok: true }, { status: 200 }));
+      const wrapped = withApiReliability(inner, { requireIdempotency: true });
+
+      // Anonymous mutation with requireIdempotency must be rejected with 401 and never cache under anonymous
+      const anonRes = await wrapped(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "idempotency-key": "anon-key-1",
+          },
+        })
+      );
+      expect(anonRes.status).toBe(401);
+      expect(await redis.get(getIdempotencyKey("anonymous", "POST", "/api/orders", "anon-key-1"))).toBeNull();
+
+      // GET requests must never write or replay idempotency cache even with Idempotency-Key
+      const empId = "30000000-0000-0000-0000-000000000001";
+      const empToken = await signSessionToken({
+        sub: empId,
+        role: "EMPLOYEE",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "alex.chen@company.com",
+        name: "Alex Chen",
+        ver: 1,
+      });
+
+      const getRes1 = await wrapped(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "GET",
+          headers: {
+            "idempotency-key": "get-key-1",
+            cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
+          },
+        })
+      );
+      expect(getRes1.status).toBe(200);
+      expect(await redis.get(getIdempotencyKey(empId, "GET", "/api/orders", "get-key-1"))).toBeNull();
+
+      // Authenticated POST writes idemp:<userId>:POST:<pathname>:<key>
+      const postRes = await wrapped(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "idempotency-key": "scoped-post-1",
+            cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
+          },
+        })
+      );
+      expect(postRes.status).toBe(200);
+      expect(
+        await redis.get(getIdempotencyKey(empId, "POST", "/api/orders", "scoped-post-1"))
+      ).not.toBeNull();
+    });
+
+    it("fails closed in production for isServiceMocked and QStash mock signatures", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      delete process.env.NEXT_PHASE;
+      process.env.ENABLE_MOCK_SERVICES = "true";
+
+      expect(() => isServiceMocked("redis")).toThrow(/prohibited in production/i);
+
+      delete process.env.ENABLE_MOCK_SERVICES;
+      expect(isServiceMocked("redis")).toBe(false);
+      expect(isServiceMocked("qstash")).toBe(false);
+      expect(isServiceMocked("r2")).toBe(false);
+      expect(isServiceMocked("resend")).toBe(false);
+
+      const forgedRes = await verifySignatureAppRouter(
+        new NextRequest("https://store.example.com/api/workers/notifications", {
+          method: "POST",
+          headers: { "upstash-signature": "mock_valid_signature" },
+        }),
+        "{}"
+      );
+      expect(forgedRes.isValid).toBe(false);
+    });
+
+    it("defaults self-registration departmentId to null, enforces CSRF for accounts cookie, and throttles forgot-password per email", async () => {
+      const regRes = await postRegisterRoute(
+        new NextRequest("https://store.example.com/api/auth/register", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            name: "New Employee",
+            email: "new.employee@company.com",
+            password: "StrongPassword!2026",
+          }),
+        })
+      );
+      expect(regRes.status).toBe(201);
+      const regBody = await regRes.json();
+      expect(regBody.user.departmentId).toBeNull();
+
+      // CSRF must reject missing Origin/Referer/Sec-Fetch-Site when office_store_accounts cookie is sent
+      const csrfAccountsReq = new NextRequest("https://store.example.com/api/auth/switch-account", {
+        method: "POST",
+        headers: { cookie: `${ACCOUNTS_COOKIE_NAME}=signed-token` },
+      });
+      expect(verifyCsrfOrigin(csrfAccountsReq).ok).toBe(false);
+
+      // Per-email rate limiting on /api/auth/forgot-password
+      for (let i = 0; i < 3; i++) {
+        const res = await postForgotPasswordRoute(
+          new NextRequest("https://store.example.com/api/auth/forgot-password", {
+            method: "POST",
+            headers: {
+              origin: "https://store.example.com",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ email: "ThrottleTarget@company.com" }),
+          })
+        );
+        expect(res.status).toBe(200);
+      }
+
+      const throttledRes = await postForgotPasswordRoute(
+        new NextRequest("https://store.example.com/api/auth/forgot-password", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ email: "throttletarget@company.com" }),
+        })
+      );
+      expect(throttledRes.status).toBe(429);
+    });
+
+    it("returns 502 from notifications worker on email failure, 400 on malformed upload, and 400 on integer overflow", async () => {
+      process.env.ENABLE_MOCK_SERVICES = "false";
+      process.env.MOCK_DATABASE = "true";
+      process.env.RESEND_API_KEY = "re_test_upstream_failure_key";
+      delete process.env.QSTASH_TOKEN;
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "Resend upstream error" }), {
+          status: 502,
+          headers: { "content-type": "application/json" },
+        })
+      );
+
+      const workerRes = await postNotificationsWorkerRoute(
+        new NextRequest("https://store.example.com/api/workers/notifications", {
+          method: "POST",
+          headers: {
+            "upstash-signature": "mock_valid_signature",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            type: "ORDER_CREATED",
+            orderId: "60000000-0000-0000-0000-000000000001",
+            recipient: "alex.chen@company.com",
+          }),
+        })
+      );
+      expect(workerRes.status).toBe(502);
+      process.env.ENABLE_MOCK_SERVICES = "true";
+
+      const adminToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000003",
+        role: "ADMIN",
+        dept: "10000000-0000-0000-0000-000000000005",
+        email: "david.vance@company.com",
+        name: "David Vance",
+        ver: 1,
+      });
+
+      const badUploadRes = await postUploadRoute(
+        new NextRequest("https://store.example.com/api/admin/upload", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: "not-multipart",
+        })
+      );
+      expect(badUploadRes.status).toBe(400);
+
+      const productId = "50000000-0000-0000-0000-000000000006";
+      const pgOverflowErr = Object.assign(new Error("numeric value out of range"), {
+        code: "22003",
+      });
+
+      vi.spyOn(productRepo, "updateStock").mockRejectedValueOnce(pgOverflowErr);
+      const stockOverflowRes = await postStockAdjustRoute(
+        new NextRequest(`https://store.example.com/api/admin/products/${productId}/stock`, {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({ delta: 5, reason: "Overflow check" }),
+        }),
+        { params: Promise.resolve({ productId }) }
+      );
+      expect(stockOverflowRes.status).toBe(400);
+
+      vi.spyOn(orderRepo, "createOrderRecord").mockRejectedValueOnce(pgOverflowErr);
+      const orderOverflowRes = await postOrdersRoute(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "idempotency-key": "overflow-order-key-1",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({
+            items: [{ productId, quantity: 1 }],
+          }),
+        })
+      );
+      expect(orderOverflowRes.status).toBe(400);
     });
   });
 });

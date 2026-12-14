@@ -6,8 +6,37 @@
 
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { isServiceMocked } from "@/lib/mock/utils";
+import { isMockKey, isServiceMocked } from "@/lib/mock/utils";
 import { DomainError } from "@/services/order.service";
+
+function getR2Config(): {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucketName: string;
+} {
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+  const bucketName = process.env.R2_BUCKET_NAME?.trim();
+  if (
+    !accountId ||
+    !accessKeyId ||
+    !secretAccessKey ||
+    !bucketName ||
+    isMockKey(accountId) ||
+    isMockKey(accessKeyId) ||
+    isMockKey(secretAccessKey) ||
+    isMockKey(bucketName)
+  ) {
+    throw new DomainError(
+      "StorageMisconfigured",
+      "Cloudflare R2 storage credentials are not configured",
+      503
+    );
+  }
+  return { accountId, accessKeyId, secretAccessKey, bucketName };
+}
 
 export interface PresignedUploadInput {
   filename: string;
@@ -114,17 +143,18 @@ export async function generatePresignedUploadUrl(
   }
 
   // Live Cloudflare R2 Client Initialization
+  const r2 = getR2Config();
   const s3 = new S3Client({
     region: "auto",
-    endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    endpoint: `https://${r2.accountId}.r2.cloudflarestorage.com`,
     credentials: {
-      accessKeyId: process.env.R2_ACCESS_KEY_ID!,
-      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
+      accessKeyId: r2.accessKeyId,
+      secretAccessKey: r2.secretAccessKey,
     },
   });
 
   const command = new PutObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME!,
+    Bucket: r2.bucketName,
     Key: uniqueKey,
     ContentType: input.contentType || "application/octet-stream",
     ...(input.fileSizeBytes !== undefined ? { ContentLength: input.fileSizeBytes } : {}),
@@ -150,18 +180,19 @@ export async function uploadObjectToR2(input: {
     throw new DomainError("StorageMisconfigured", "R2_PUBLIC_URL is not configured", 500);
   }
 
+  const r2 = getR2Config();
   const s3 = new S3Client({
     region: "auto",
-    endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    endpoint: `https://${r2.accountId}.r2.cloudflarestorage.com`,
     credentials: {
-      accessKeyId: process.env.R2_ACCESS_KEY_ID!,
-      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
+      accessKeyId: r2.accessKeyId,
+      secretAccessKey: r2.secretAccessKey,
     },
   });
 
   await s3.send(
     new PutObjectCommand({
-      Bucket: process.env.R2_BUCKET_NAME!,
+      Bucket: r2.bucketName,
       Key: input.key,
       Body: input.body,
       ContentType: input.contentType,
@@ -180,17 +211,18 @@ export async function generatePresignedDownloadUrl(
     return `https://r2.mock-storage.local/${key}?sig=valid_mock_signature&expires=${expiresInSeconds}`;
   }
 
+  const r2 = getR2Config();
   const s3 = new S3Client({
     region: "auto",
-    endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    endpoint: `https://${r2.accountId}.r2.cloudflarestorage.com`,
     credentials: {
-      accessKeyId: process.env.R2_ACCESS_KEY_ID!,
-      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
+      accessKeyId: r2.accessKeyId,
+      secretAccessKey: r2.secretAccessKey,
     },
   });
 
   const command = new GetObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME!,
+    Bucket: r2.bucketName,
     Key: key,
   });
 

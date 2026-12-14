@@ -7,6 +7,8 @@ import { safeIdentifierSchema } from "@/lib/validators/order.schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { isUuid } from "@/lib/utils";
 
+const PG_MAX_INT = 2_147_483_647;
+
 function getPgErrorCode(err: unknown): string | undefined {
   if (!err || typeof err !== "object") return undefined;
   const e = err as { code?: unknown; cause?: { code?: unknown } };
@@ -58,6 +60,23 @@ export const POST = withApiReliability(
       return createErrorResponse(code, msg, 400);
     }
 
+    if (
+      (typeof parsed.data.newQuantity === "number" &&
+        (!Number.isInteger(parsed.data.newQuantity) ||
+          parsed.data.newQuantity < 0 ||
+          parsed.data.newQuantity > PG_MAX_INT)) ||
+      (typeof parsed.data.delta === "number" &&
+        (!Number.isInteger(parsed.data.delta) ||
+          parsed.data.delta < -PG_MAX_INT ||
+          parsed.data.delta > PG_MAX_INT))
+    ) {
+      return createErrorResponse(
+        "IntegerOverflow",
+        "Stock quantity or delta exceeds 32-bit integer bounds",
+        400
+      );
+    }
+
     try {
       const result = await adjustProductStock({
         productId,
@@ -87,6 +106,13 @@ export const POST = withApiReliability(
       const pgCode = getPgErrorCode(err);
       if (pgCode === "22P02") {
         return createErrorResponse("InvalidProductId", "Valid product UUID is required", 400);
+      }
+      if (pgCode === "22003") {
+        return createErrorResponse(
+          "IntegerOverflow",
+          "Stock adjustment value exceeds 32-bit integer range",
+          400
+        );
       }
       if (pgCode === "23503") {
         return createErrorResponse("InvalidReference", "Referenced entity does not exist", 400);

@@ -29,6 +29,7 @@ interface CartContextType {
   clearCart: () => void;
   cartTotalCents: number;
   totalItemCount: number;
+  isDepartmentUnassigned: boolean;
   isDrawerOpen: boolean;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -120,6 +121,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     hydrated: false,
   });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isDepartmentUnassigned, setIsDepartmentUnassigned] = useState(false);
 
   const activeUserIdRef = useRef<string | null>(null);
   const loadedKeyRef = useRef<string | null>(null);
@@ -149,6 +151,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
       if (!res.ok) {
+        setIsDepartmentUnassigned(false);
         transitionUser(null);
         return;
       }
@@ -157,6 +160,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         data?.authenticated && typeof data?.user?.id === "string" && data.user.id.trim().length > 0
           ? data.user.id.trim()
           : null;
+      setIsDepartmentUnassigned(Boolean(nextUserId) && !data?.user?.departmentId);
       transitionUser(nextUserId);
     } catch {
       // Preserve current state on transient network failure
@@ -339,6 +343,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         clearCart,
         cartTotalCents,
         totalItemCount,
+        isDepartmentUnassigned,
         isDrawerOpen,
         openDrawer: () => setIsDrawerOpen(true),
         closeDrawer: () => setIsDrawerOpen(false),

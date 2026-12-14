@@ -28,7 +28,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onClose,
 }) => {
   const router = useRouter();
-  const { items, updateQuantity, removeFromCart, clearCart } = useCart();
+  const {
+    items,
+    updateQuantity,
+    removeFromCart,
+    clearCart,
+    isDepartmentUnassigned,
+  } = useCart();
   const { submitOrder, isSubmitting, errorMessage } = useCheckout({
     onSuccess: (orderId) => {
       clearCart();
@@ -46,7 +52,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const handleCheckout = async () => {
-    if (items.length === 0 || isSubmitting) return;
+    if (items.length === 0 || isSubmitting || isDepartmentUnassigned) return;
     await submitOrder(
       items.map((i) => ({
         productId: i.product.id,
@@ -175,6 +181,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 })}
               </div>
 
+              {/* Unassigned Department Warning */}
+              {isDepartmentUnassigned && (
+                <div
+                  role="alert"
+                  data-testid="cart-drawer-dept-warning"
+                  className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200 text-xs flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Your account is not assigned to a department yet. An administrator must assign your department before you can submit orders.
+                  </span>
+                </div>
+              )}
+
               {/* Error Message */}
               {errorMessage && (
                 <div className="p-3 ui-badge-danger rounded-lg text-xs flex items-center gap-2">
@@ -209,9 +229,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 type="button"
                 data-testid="checkout-submit-btn"
                 onClick={handleCheckout}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isDepartmentUnassigned}
                 className={`w-full sm:flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-bold transition-all ${
-                  isSubmitting
+                  isSubmitting || isDepartmentUnassigned
                     ? "bg-ui-subtle border border-ui-border cursor-not-allowed text-ui-muted"
                     : "bg-ui-accent hover:bg-ui-accent-hover text-ui-accent-ink active:scale-95 shadow"
                 }`}

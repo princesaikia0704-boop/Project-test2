@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   Settings,
   ScrollText,
+  Users,
   Briefcase,
   ChevronLeft,
   ChevronRight,
@@ -135,6 +136,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       href: "/admin/audit-logs",
       label: "Audit Logs",
       icon: <ScrollText className="w-5 h-5" />,
+      adminOnly: true,
+    },
+    {
+      href: "/admin/users",
+      label: "Users",
+      icon: <Users className="w-5 h-5" />,
       adminOnly: true,
     },
   ];

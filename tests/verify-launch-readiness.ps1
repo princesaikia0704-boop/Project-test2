@@ -334,7 +334,8 @@ $uuidFiles = @(
     "src/app/api/admin/categories/route.ts",
     "src/app/api/orders/[orderId]/approve/route.ts",
     "src/app/api/orders/[orderId]/cancel/route.ts",
-    "src/app/api/admin/orders/route.ts"
+    "src/app/api/admin/orders/route.ts",
+    "src/app/api/admin/users/route.ts"
 )
 $missingUuidGuards = @()
 foreach ($f in $uuidFiles) {
@@ -352,10 +353,13 @@ Check "R6.3 admin/approvals/page.tsx displays order.notes in expanded details" (
 )
 
 $adminLayout = Read-RepoFile "src/app/(admin)/admin/layout.tsx"
-Check "R6.4 admin/layout.tsx scopes sidebar links by userRole (hiding catalog & audit-logs for MANAGER)" (
+$adminUsersPage = Read-RepoFile "src/app/(admin)/admin/users/page.tsx"
+Check "R6.4 admin/layout.tsx scopes sidebar links (including /admin/users) by userRole and renders Admin Users page" (
     $null -ne $adminLayout -and
     $adminLayout -match 'userRole' -and
-    $adminLayout -match 'ADMIN'
+    $adminLayout -match 'ADMIN' -and
+    $adminLayout -match '/admin/users' -and
+    $null -ne $adminUsersPage
 )
 
 $csvUploader = Read-RepoFile "src/components/admin/CsvUploader.tsx"

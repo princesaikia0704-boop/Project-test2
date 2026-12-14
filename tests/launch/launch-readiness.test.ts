@@ -24,6 +24,9 @@ import { GET as getOrdersRoute, POST as postOrdersRoute } from "@/app/api/orders
 import { POST as postOrderDecisionRoute } from "@/app/api/orders/[orderId]/approve/route";
 import { GET as getStoreConfigRoute, PATCH as patchStoreConfigRoute } from "@/app/api/admin/store-config/route";
 import { GET as getAdminApprovalsRoute } from "@/app/api/admin/approvals/route";
+import { GET as getAdminUsersRoute, PATCH as patchAdminUsersRoute } from "@/app/api/admin/users/route";
+import { POST as postAdminProductsRoute, PATCH as patchAdminProductsRoute } from "@/app/api/admin/products/route";
+import { GET as getBillingExportRoute } from "@/app/api/admin/billing/export/route";
 import { POST as postLogoutRoute } from "@/app/api/auth/logout/route";
 import { POST as postRegisterRoute } from "@/app/api/auth/register/route";
 import { POST as postForgotPasswordRoute } from "@/app/api/auth/forgot-password/route";
@@ -270,25 +273,25 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
         notes: "Needed for ergonomic desk setup",
       });
 
-      const pending = (await orderRepo.listPendingApprovals(
+      const pending = await orderRepo.listPendingApprovals(
         "10000000-0000-0000-0000-000000000001"
-      )) as any[];
+      );
       const targetPending = pending.find((o) => o.id === created.orderId);
       expect(targetPending).toBeDefined();
-      expect(targetPending.userName).toBe("Alex Chen");
-      expect(targetPending.departmentName).toBe("Engineering");
-      expect(targetPending.notes).toBe("Needed for ergonomic desk setup");
-      expect(Array.isArray(targetPending.items)).toBe(true);
-      expect(targetPending.items[0].productName).toBe("Wireless Ergonomic Split Keyboard");
+      expect(targetPending?.userName).toBe("Alex Chen");
+      expect(targetPending?.departmentName).toBe("Engineering");
+      expect(targetPending?.notes).toBe("Needed for ergonomic desk setup");
+      expect(Array.isArray(targetPending?.items)).toBe(true);
+      expect(targetPending?.items[0]?.productName).toBe("Wireless Ergonomic Split Keyboard");
 
-      const deptOrders = (await orderRepo.listDepartmentOrders(
+      const deptOrders = await orderRepo.listDepartmentOrders(
         "10000000-0000-0000-0000-000000000001"
-      )) as any[];
+      );
       const targetDeptOrder = deptOrders.find((o) => o.id === created.orderId);
       expect(targetDeptOrder).toBeDefined();
-      expect(targetDeptOrder.userName).toBe("Alex Chen");
-      expect(targetDeptOrder.departmentName).toBe("Engineering");
-      expect(targetDeptOrder.items[0].productName).toBe("Wireless Ergonomic Split Keyboard");
+      expect(targetDeptOrder?.userName).toBe("Alex Chen");
+      expect(targetDeptOrder?.departmentName).toBe("Engineering");
+      expect(targetDeptOrder?.items[0]?.productName).toBe("Wireless Ergonomic Split Keyboard");
     });
   });
 
@@ -1103,6 +1106,232 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
         })
       );
       expect(orderOverflowRes.status).toBe(400);
+    });
+  });
+
+  describe("9. Admin User Department Assignment, Product Guards & Billing Export Regressions", () => {
+    it("allows ADMIN to list unassigned users and assign a department, unblocking checkout (while blocking MANAGER)", async () => {
+      const regRes = await postRegisterRoute(
+        new NextRequest("https://store.example.com/api/auth/register", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            name: "Unassigned New Hire",
+            email: "newhire.dept@company.com",
+            password: "StrongPassword!2026",
+          }),
+        })
+      );
+      expect(regRes.status).toBe(201);
+      const regBody = await regRes.json();
+      const newUserId = regBody.user.id as string;
+
+      const empToken = await signSessionToken({
+        sub: newUserId,
+        role: "EMPLOYEE",
+        dept: null,
+        email: "newhire.dept@company.com",
+        name: "Unassigned New Hire",
+        ver: 1,
+      });
+
+      const blockedOrderRes = await postOrdersRoute(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "idempotency-key": "unassigned-order-1",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
+          },
+          body: JSON.stringify({
+            items: [{ productId: "50000000-0000-0000-0000-000000000006", quantity: 1 }],
+          }),
+        })
+      );
+      expect(blockedOrderRes.status).toBe(400);
+      const blockedOrderBody = await blockedOrderRes.json();
+      expect(blockedOrderBody.error).toBe("DepartmentRequired");
+
+      const mgrToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000002",
+        role: "MANAGER",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "sarah.miller@company.com",
+        name: "Sarah Miller",
+        ver: 1,
+      });
+
+      const mgrGetRes = await getAdminUsersRoute(
+        new NextRequest("https://store.example.com/api/admin/users", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${mgrToken}` },
+        })
+      );
+      expect(mgrGetRes.status).toBe(403);
+
+      const adminToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000003",
+        role: "ADMIN",
+        dept: "10000000-0000-0000-0000-000000000005",
+        email: "david.vance@company.com",
+        name: "David Vance",
+        ver: 1,
+      });
+
+      const listRes = await getAdminUsersRoute(
+        new NextRequest("https://store.example.com/api/admin/users?unassignedOnly=true", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${adminToken}` },
+        })
+      );
+      expect(listRes.status).toBe(200);
+      const listBody = await listRes.json();
+      const listedHire = (listBody.users as Array<Record<string, unknown>>).find(
+        (u) => u.id === newUserId
+      );
+      expect(listedHire).toBeDefined();
+      expect(listedHire?.departmentId).toBeNull();
+      expect(listedHire?.passwordHash).toBeUndefined();
+      expect(listedHire?.clerkId).toBeUndefined();
+      expect(Array.isArray(listBody.departments)).toBe(true);
+
+      const badDeptRes = await patchAdminUsersRoute(
+        new NextRequest("https://store.example.com/api/admin/users", {
+          method: "PATCH",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({
+            userId: newUserId,
+            departmentId: "99999999-0000-0000-0000-000000000099",
+          }),
+        })
+      );
+      expect(badDeptRes.status).toBe(400);
+
+      const assignRes = await patchAdminUsersRoute(
+        new NextRequest("https://store.example.com/api/admin/users", {
+          method: "PATCH",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({
+            userId: newUserId,
+            departmentId: "10000000-0000-0000-0000-000000000001",
+          }),
+        })
+      );
+      expect(assignRes.status).toBe(200);
+      const assignBody = await assignRes.json();
+      expect(assignBody.user.departmentId).toBe("10000000-0000-0000-0000-000000000001");
+      expect(assignBody.user.departmentName).toBe("Engineering");
+
+      const allowedOrderRes = await postOrdersRoute(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "idempotency-key": "assigned-order-1",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
+          },
+          body: JSON.stringify({
+            items: [{ productId: "50000000-0000-0000-0000-000000000006", quantity: 1 }],
+          }),
+        })
+      );
+      expect(allowedOrderRes.status).toBe(201);
+    });
+
+    it("guards PATCH /api/admin/products stockDelta overflow, classifies product name 23505, and formats zero-item billing export as '0'", async () => {
+      const adminToken = await signSessionToken({
+        sub: "30000000-0000-0000-0000-000000000003",
+        role: "ADMIN",
+        dept: "10000000-0000-0000-0000-000000000005",
+        email: "david.vance@company.com",
+        name: "David Vance",
+        ver: 1,
+      });
+
+      const patchOverflowRes = await patchAdminProductsRoute(
+        new NextRequest("https://store.example.com/api/admin/products", {
+          method: "PATCH",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({
+            id: "50000000-0000-0000-0000-000000000006",
+            stockDelta: 2147483647,
+          }),
+        })
+      );
+      expect(patchOverflowRes.status).toBe(400);
+      const patchOverflowBody = await patchOverflowRes.json();
+      expect(patchOverflowBody.error).toBe("IntegerOverflow");
+
+      const dupNameErr = Object.assign(new Error("duplicate key value violates unique constraint"), {
+        code: "23505",
+        constraint: "products_name_idx",
+        detail: "Key (name)=(Precision Mouse) already exists.",
+      });
+      vi.spyOn(productRepo, "create").mockRejectedValueOnce(dupNameErr);
+
+      const dupNameRes = await postAdminProductsRoute(
+        new NextRequest("https://store.example.com/api/admin/products", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+          },
+          body: JSON.stringify({
+            name: "Precision Mouse",
+            sku: "UNIQUE-SKU-999",
+            priceCents: 7000,
+            stockQuantity: 10,
+            categoryId: "40000000-0000-0000-0000-000000000001",
+            isActive: true,
+          }),
+        })
+      );
+      expect(dupNameRes.status).toBe(400);
+      const dupNameBody = await dupNameRes.json();
+      expect(dupNameBody.message).toMatch(/name already exists/i);
+
+      mockDataStore.orders.set("60000000-0000-0000-0000-000000009999", {
+        id: "60000000-0000-0000-0000-000000009999",
+        orderNumber: "ORD-EMPTY-001",
+        userId: "30000000-0000-0000-0000-000000000001",
+        departmentId: "10000000-0000-0000-0000-000000000001",
+        totalCents: 0,
+        status: "CANCELLED",
+        approvedByUserId: null,
+        rejectionReason: null,
+        notes: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const exportRes = await getBillingExportRoute(
+        new NextRequest("https://store.example.com/api/admin/billing/export", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${adminToken}` },
+        })
+      );
+      expect(exportRes.status).toBe(200);
+      const csvText = await exportRes.text();
+      expect(csvText).toContain('"N/A","No Items",0,"0","0","0"');
+      expect(csvText).not.toContain('"0.00"');
     });
   });
 });

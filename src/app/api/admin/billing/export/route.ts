@@ -5,6 +5,9 @@ import { isDatabaseMocked } from "@/lib/mock/utils";
 import { desc, eq, inArray } from "drizzle-orm";
 import { escapeCsvCell } from "@/lib/security/url";
 import { normalizeDepartmentUuid } from "@/lib/utils";
+import { withSchemaRecovery } from "@/lib/db/ensure-schema";
+import { classifyOperationalDbError } from "@/lib/auth/db-auth-utils";
+import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 
 type NormalizedExportItem = {
   sku: string;
@@ -102,76 +105,78 @@ async function loadExportOrders(deptScope?: string): Promise<NormalizedExportOrd
     }
   }
 
-  const baseQuery = db
-    .select({
-      order: schema.orders,
-      userName: schema.users.name,
-      userEmail: schema.users.email,
-      deptName: schema.departments.name,
-    })
-    .from(schema.orders)
-    .leftJoin(schema.users, eq(schema.orders.userId, schema.users.id))
-    .leftJoin(schema.departments, eq(schema.orders.departmentId, schema.departments.id));
+  return await withSchemaRecovery(async () => {
+    const baseQuery = db
+      .select({
+        order: schema.orders,
+        userName: schema.users.name,
+        userEmail: schema.users.email,
+        deptName: schema.departments.name,
+      })
+      .from(schema.orders)
+      .leftJoin(schema.users, eq(schema.orders.userId, schema.users.id))
+      .leftJoin(schema.departments, eq(schema.orders.departmentId, schema.departments.id));
 
-  const orderRecords = scopedDeptId
-    ? await baseQuery
-        .where(eq(schema.orders.departmentId, scopedDeptId))
-        .orderBy(desc(schema.orders.createdAt))
-        .limit(MAX_EXPORT_ORDERS)
-    : await baseQuery
-        .orderBy(desc(schema.orders.createdAt))
-        .limit(MAX_EXPORT_ORDERS);
+    const orderRecords = scopedDeptId
+      ? await baseQuery
+          .where(eq(schema.orders.departmentId, scopedDeptId))
+          .orderBy(desc(schema.orders.createdAt))
+          .limit(MAX_EXPORT_ORDERS)
+      : await baseQuery
+          .orderBy(desc(schema.orders.createdAt))
+          .limit(MAX_EXPORT_ORDERS);
 
-  if (orderRecords.length === 0) {
-    return [];
-  }
+    if (orderRecords.length === 0) {
+      return [];
+    }
 
-  const orderIds = orderRecords.map((r) => r.order.id);
-  const itemsByOrderId = new Map<
-    string,
-    Array<{
-      order_items: typeof schema.orderItems.$inferSelect;
-      products: typeof schema.products.$inferSelect | null;
-    }>
-  >();
+    const orderIds = orderRecords.map((r) => r.order.id);
+    const itemsByOrderId = new Map<
+      string,
+      Array<{
+        order_items: typeof schema.orderItems.$inferSelect;
+        products: typeof schema.products.$inferSelect | null;
+      }>
+    >();
 
-  for (let i = 0; i < orderIds.length; i += ITEM_QUERY_CHUNK_SIZE) {
-    const chunk = orderIds.slice(i, i + ITEM_QUERY_CHUNK_SIZE);
-    const chunkItems = await db
-      .select()
-      .from(schema.orderItems)
-      .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
-      .where(inArray(schema.orderItems.orderId, chunk));
+    for (let i = 0; i < orderIds.length; i += ITEM_QUERY_CHUNK_SIZE) {
+      const chunk = orderIds.slice(i, i + ITEM_QUERY_CHUNK_SIZE);
+      const chunkItems = await db
+        .select()
+        .from(schema.orderItems)
+        .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+        .where(inArray(schema.orderItems.orderId, chunk));
 
-    for (const row of chunkItems) {
-      const orderId = row.order_items.orderId;
-      const list = itemsByOrderId.get(orderId);
-      if (list) {
-        list.push(row);
-      } else {
-        itemsByOrderId.set(orderId, [row]);
+      for (const row of chunkItems) {
+        const orderId = row.order_items.orderId;
+        const list = itemsByOrderId.get(orderId);
+        if (list) {
+          list.push(row);
+        } else {
+          itemsByOrderId.set(orderId, [row]);
+        }
       }
     }
-  }
 
-  return orderRecords.map(({ order, userName, userEmail, deptName }) => {
-    const joinedItems = itemsByOrderId.get(order.id) || [];
-    return {
-      orderNumber: order.orderNumber,
-      orderId: order.id,
-      createdAt: order.createdAt,
-      userDisplay: userName || userEmail || order.userId,
-      departmentDisplay: deptName || order.departmentId,
-      status: order.status,
-      totalCents: order.totalCents,
-      items: joinedItems.map((row) => ({
-        sku: row.products?.sku || "N/A",
-        productName: row.products?.name || "Unknown Product",
-        quantity: row.order_items.quantity,
-        unitPriceCents: row.order_items.unitPriceCents,
-        itemTotalCents: row.order_items.totalPriceCents,
-      })),
-    };
+    return orderRecords.map(({ order, userName, userEmail, deptName }) => {
+      const joinedItems = itemsByOrderId.get(order.id) || [];
+      return {
+        orderNumber: order.orderNumber,
+        orderId: order.id,
+        createdAt: order.createdAt,
+        userDisplay: userName || userEmail || order.userId,
+        departmentDisplay: deptName || order.departmentId,
+        status: order.status,
+        totalCents: order.totalCents,
+        items: joinedItems.map((row) => ({
+          sku: row.products?.sku || "N/A",
+          productName: row.products?.name || "Unknown Product",
+          quantity: row.order_items.quantity,
+          unitPriceCents: row.order_items.unitPriceCents,
+          itemTotalCents: row.order_items.totalPriceCents,
+        })),
+      };
+    });
   });
 }
 
@@ -191,7 +196,21 @@ export const GET = withApiReliability(
     }
 
     const deptScope = authUser.role === "ADMIN" ? undefined : authUser.departmentId ?? undefined;
-    const exportOrders = await loadExportOrders(deptScope);
+    let exportOrders: NormalizedExportOrder[];
+    try {
+      exportOrders = await loadExportOrders(deptScope);
+    } catch (err: unknown) {
+      const dbErr = classifyOperationalDbError(err, {
+        path: "/api/admin/billing/export",
+        method: "GET",
+        ip: extractTrustedClientIp(req),
+        userId: authUser.id,
+      });
+      if (dbErr) {
+        return createErrorResponse(dbErr.error, dbErr.message, dbErr.statusCode);
+      }
+      throw err;
+    }
 
     const rows: BillingRow[] = [];
     let totalUnits = 0;
@@ -221,8 +240,8 @@ export const GET = withApiReliability(
           sku: "N/A",
           productName: "No Items",
           quantity: 0,
-          unitPrice: "0.00",
-          itemTotal: "0.00",
+          unitPrice: "0",
+          itemTotal: "0",
           orderTotal,
         });
       } else {

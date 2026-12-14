@@ -9,8 +9,11 @@ import { auditRepo } from "@/repositories/audit.repo";
 import { createProductSchema, updateProductSchema } from "@/lib/validators/product.schema";
 import { safeIdentifierSchema } from "@/lib/validators/order.schema";
 import { DomainError } from "@/services/order.service";
+import { extractPgUniqueError } from "@/lib/auth/db-auth-utils";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { isUuid } from "@/lib/utils";
+
+const PG_MAX_INT = 2_147_483_647;
 
 function getPgErrorCode(err: unknown): string | undefined {
   if (!err || typeof err !== "object") return undefined;
@@ -25,11 +28,24 @@ function mapProductPgError(err: unknown): NextResponse | null {
   if (code === "22P02") {
     return createErrorResponse("ValidationError", "Invalid product or category identifier format", 400);
   }
+  if (code === "22003") {
+    return createErrorResponse("IntegerOverflow", "Numeric value exceeds 32-bit integer bounds", 400);
+  }
   if (code === "23503") {
     return createErrorResponse("InvalidReference", "Referenced category does not exist", 400);
   }
   if (code === "23505") {
-    return createErrorResponse("DuplicateError", "A product with this SKU already exists", 400);
+    const uniqueErr = extractPgUniqueError(err);
+    const isNameCollision =
+      uniqueErr.constraint === "products_name_idx" ||
+      uniqueErr.detail.includes("(name)");
+    return createErrorResponse(
+      "DuplicateError",
+      isNameCollision
+        ? "A product with this name already exists"
+        : "A product with this SKU already exists",
+      400
+    );
   }
   return null;
 }
@@ -219,10 +235,43 @@ export const PATCH = withApiReliability(
       let auditOldStock: number;
 
       if (stockDelta !== undefined) {
+        if (!Number.isInteger(stockDelta) || stockDelta < -PG_MAX_INT || stockDelta > PG_MAX_INT) {
+          return createErrorResponse(
+            "IntegerOverflow",
+            "Stock delta exceeds 32-bit integer bounds",
+            400
+          );
+        }
         const txResult = await txDb.transaction(async (tx) => {
-          const found = await productRepo.findById(id, tx);
+          let found: Product | null;
+          if (isDatabaseMocked()) {
+            found = await productRepo.findById(id, tx);
+          } else {
+            await tx.execute(sql`SET LOCAL lock_timeout = '2s';`);
+            const lockedRows = await tx
+              .select()
+              .from(schema.products)
+              .where(eq(schema.products.id, id))
+              .for("update");
+            found = lockedRows[0] ?? null;
+          }
           if (!found) {
             throw new DomainError("ProductNotFound", "Product not found", 404);
+          }
+          const nextStock = found.stockQuantity + stockDelta;
+          if (nextStock > PG_MAX_INT) {
+            throw new DomainError(
+              "IntegerOverflow",
+              "Resulting stock quantity exceeds 32-bit integer maximum",
+              400
+            );
+          }
+          if (nextStock < 0) {
+            throw new DomainError(
+              "NegativeStockError",
+              "Stock quantity cannot be less than 0",
+              400
+            );
           }
           const stockUpdated = await productRepo.updateStock(id, stockDelta, tx);
           const preDeltaStock = stockUpdated.stockQuantity - stockDelta;

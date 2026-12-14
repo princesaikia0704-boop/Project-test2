@@ -57,6 +57,13 @@ function formatCents(cents: number): string {
   return String(Math.round(cents / 100));
 }
 
+function quoteCsvCell(value: unknown): string {
+  const escaped = escapeCsvCell(value);
+  return escaped.startsWith('"') && escaped.endsWith('"')
+    ? escaped
+    : `"${escaped}"`;
+}
+
 function emptyStatusTotals(): StatusTotals {
   return { orders: 0, lineItems: 0, units: 0, amountCents: 0 };
 }
@@ -348,12 +355,12 @@ export const GET = withApiReliability(
           escapeCsvCell(r.userId),
           escapeCsvCell(r.department),
           escapeCsvCell(r.status),
-          escapeCsvCell(r.sku),
-          escapeCsvCell(r.productName),
+          quoteCsvCell(r.sku),
+          quoteCsvCell(r.productName),
           r.quantity,
-          r.unitPrice,
-          r.itemTotal,
-          r.orderTotal,
+          quoteCsvCell(r.unitPrice),
+          quoteCsvCell(r.itemTotal),
+          quoteCsvCell(r.orderTotal),
         ].join(",")
       ),
       "",

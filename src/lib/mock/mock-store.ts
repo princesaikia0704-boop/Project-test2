@@ -65,6 +65,20 @@ export interface PasswordResetTokenRecord {
   createdAt: Date;
 }
 
+function getOrderCreatedAtTimestamp(value: unknown): number {
+  const timestamp =
+    value instanceof Date
+      ? value.getTime()
+      : typeof value === "string"
+        ? Date.parse(value)
+        : NaN;
+
+  if (!Number.isFinite(timestamp)) {
+    throw new TypeError("Order createdAt must be a valid Date or date string");
+  }
+  return timestamp;
+}
+
 export class MockDataStore {
   public departments = new Map<string, DepartmentSeed>();
   public users = new Map<string, UserSeed>();
@@ -537,7 +551,11 @@ export class MockDataStore {
       list = list.filter((o) => o.status === filter.status);
     }
 
-    list.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    list.sort(
+      (a, b) =>
+        getOrderCreatedAtTimestamp(b.createdAt) -
+        getOrderCreatedAtTimestamp(a.createdAt)
+    );
 
     const offset = filter?.offset ?? 0;
     const limit = filter?.limit ?? 50;

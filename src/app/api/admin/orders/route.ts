@@ -5,7 +5,8 @@ import { orderRepo } from "@/repositories/order.repo";
 import { orderStatusSchema, safeIdentifierSchema } from "@/lib/validators/order.schema";
 import { isUuid } from "@/lib/utils";
 import { isDatabaseMocked } from "@/lib/mock/utils";
-import { extractPgErrorCode } from "@/lib/auth/db-auth-utils";
+import { classifyOperationalDbError, extractPgErrorCode } from "@/lib/auth/db-auth-utils";
+import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 
 const adminOrdersQuerySchema = z.object({
   status: orderStatusSchema.optional(),
@@ -92,6 +93,15 @@ export const GET = withApiReliability(
       }
       if (err instanceof Error && err.message.includes("Invalid department identifier")) {
         return createErrorResponse("ValidationError", err.message, 400);
+      }
+      const classified = classifyOperationalDbError(err, {
+        path: "/api/admin/orders",
+        method: "GET",
+        ip: extractTrustedClientIp(req),
+        userId: authUser.id,
+      });
+      if (classified) {
+        return createErrorResponse(classified.error, classified.message, classified.statusCode);
       }
       throw err;
     }

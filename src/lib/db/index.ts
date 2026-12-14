@@ -15,8 +15,12 @@ import * as schema from "./schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { getMockDrizzleClient, mockDataStore, MockDrizzleClient } from "@/lib/mock/mock-store";
 
-// Ensure WebSocket constructor is available in Node.js server environments
-neonConfig.webSocketConstructor = typeof WebSocket !== "undefined" ? WebSocket : ws;
+// Always prefer ws in Node.js server environments to avoid Node 22 native WebSocket mismatches in Neon Pool
+if (typeof process !== "undefined" && Boolean(process.versions?.node)) {
+  neonConfig.webSocketConstructor = ws;
+} else if (typeof WebSocket !== "undefined") {
+  neonConfig.webSocketConstructor = WebSocket;
+}
 
 // Global type declarations for Next.js Fast Refresh singleton preservation
 declare global {

@@ -20,6 +20,7 @@ import {
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { normalizeDepartmentUuid, normalizeUserUuid } from "@/lib/utils";
 import { extractPgUniqueError } from "@/lib/auth/db-auth-utils";
+import { withSchemaRecovery } from "@/lib/db/ensure-schema";
 
 export interface EnrichedOrderItem extends OrderItem {
   productName: string;
@@ -233,26 +234,31 @@ export class OrderRepository implements IOrderRepository {
       eq(schema.orders.userId, validUserId),
       eq(schema.orders.idempotencyKey, idempotencyKey)
     );
-    const [order] = tx
-      ? await tx.select().from(schema.orders).where(idempWhere).limit(1)
-      : await db.select().from(schema.orders).where(idempWhere).limit(1);
 
-    if (!order) return null;
+    const runQuery = async () => {
+      const [order] = tx
+        ? await tx.select().from(schema.orders).where(idempWhere).limit(1)
+        : await db.select().from(schema.orders).where(idempWhere).limit(1);
 
-    const countRows = tx
-      ? await tx
-          .select({ count: sql<number>`count(*)` })
-          .from(schema.orderItems)
-          .where(eq(schema.orderItems.orderId, order.id))
-      : await db
-          .select({ count: sql<number>`count(*)` })
-          .from(schema.orderItems)
-          .where(eq(schema.orderItems.orderId, order.id));
+      if (!order) return null;
 
-    return {
-      ...order,
-      itemsCount: Number(countRows[0]?.count ?? 0),
+      const countRows = tx
+        ? await tx
+            .select({ count: sql<number>`count(*)` })
+            .from(schema.orderItems)
+            .where(eq(schema.orderItems.orderId, order.id))
+        : await db
+            .select({ count: sql<number>`count(*)` })
+            .from(schema.orderItems)
+            .where(eq(schema.orderItems.orderId, order.id));
+
+      return {
+        ...order,
+        itemsCount: Number(countRows[0]?.count ?? 0),
+      };
     };
+
+    return tx ? await runQuery() : await withSchemaRecovery(runQuery);
   }
 
   async findByIdWithItems(orderId: string, tx?: DbTransaction): Promise<OrderWithRelations | null> {
@@ -267,65 +273,69 @@ export class OrderRepository implements IOrderRepository {
       };
     }
 
-    const [order] = tx
-      ? await tx
-          .select()
-          .from(schema.orders)
-          .where(eq(schema.orders.id, orderId))
-          .limit(1)
-      : await db
-          .select()
-          .from(schema.orders)
-          .where(eq(schema.orders.id, orderId))
-          .limit(1);
+    const runQuery = async (): Promise<OrderWithRelations | null> => {
+      const [order] = tx
+        ? await tx
+            .select()
+            .from(schema.orders)
+            .where(eq(schema.orders.id, orderId))
+            .limit(1)
+        : await db
+            .select()
+            .from(schema.orders)
+            .where(eq(schema.orders.id, orderId))
+            .limit(1);
 
-    if (!order) return null;
+      if (!order) return null;
 
-    const items = tx
-      ? await tx
-          .select()
-          .from(schema.orderItems)
-          .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
-          .where(eq(schema.orderItems.orderId, orderId))
-      : await db
-          .select()
-          .from(schema.orderItems)
-          .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
-          .where(eq(schema.orderItems.orderId, orderId));
+      const items = tx
+        ? await tx
+            .select()
+            .from(schema.orderItems)
+            .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+            .where(eq(schema.orderItems.orderId, orderId))
+        : await db
+            .select()
+            .from(schema.orderItems)
+            .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+            .where(eq(schema.orderItems.orderId, orderId));
 
-    const [user] = tx
-      ? await tx
-          .select()
-          .from(schema.users)
-          .where(eq(schema.users.id, order.userId))
-          .limit(1)
-      : await db
-          .select()
-          .from(schema.users)
-          .where(eq(schema.users.id, order.userId))
-          .limit(1);
+      const [user] = tx
+        ? await tx
+            .select()
+            .from(schema.users)
+            .where(eq(schema.users.id, order.userId))
+            .limit(1)
+        : await db
+            .select()
+            .from(schema.users)
+            .where(eq(schema.users.id, order.userId))
+            .limit(1);
 
-    const [department] = tx
-      ? await tx
-          .select()
-          .from(schema.departments)
-          .where(eq(schema.departments.id, order.departmentId))
-          .limit(1)
-      : await db
-          .select()
-          .from(schema.departments)
-          .where(eq(schema.departments.id, order.departmentId))
-          .limit(1);
+      const [department] = tx
+        ? await tx
+            .select()
+            .from(schema.departments)
+            .where(eq(schema.departments.id, order.departmentId))
+            .limit(1)
+        : await db
+            .select()
+            .from(schema.departments)
+            .where(eq(schema.departments.id, order.departmentId))
+            .limit(1);
 
-    return {
-      ...order,
-      items: items.map((row) => ({
-        ...row.order_items,
-        product: row.products ?? undefined,
-      })),
-      user: user ?? undefined,
-      department: department ?? undefined,
+      return {
+        ...order,
+        items: items.map((row) => ({
+          ...row.order_items,
+          product: row.products ?? undefined,
+        })),
+        user: user ?? undefined,
+        department: department ?? undefined,
+      };
     };
+
+    return tx ? await runQuery() : await withSchemaRecovery(runQuery);
   }
 
   async listByUserId(userId: string, options?: { limit?: number; offset?: number }): Promise<Order[]> {
@@ -339,15 +349,16 @@ export class OrderRepository implements IOrderRepository {
     }
 
     const validUserId = normalizeUserUuid(userId);
-    const rows = await db
-      .select()
-      .from(schema.orders)
-      .where(eq(schema.orders.userId, validUserId))
-      .orderBy(desc(schema.orders.createdAt))
-      .limit(options?.limit ?? 50)
-      .offset(options?.offset ?? 0);
-
-    return rows;
+    return await withSchemaRecovery(
+      async () =>
+        await db
+          .select()
+          .from(schema.orders)
+          .where(eq(schema.orders.userId, validUserId))
+          .orderBy(desc(schema.orders.createdAt))
+          .limit(options?.limit ?? 50)
+          .offset(options?.offset ?? 0)
+    );
   }
 
   private async listEnrichedOrdersLive(
@@ -355,53 +366,55 @@ export class OrderRepository implements IOrderRepository {
     limit: number,
     offset: number
   ): Promise<EnrichedOrder[]> {
-    const joinedRows = await db
-      .select({
-        order: schema.orders,
-        userName: schema.users.name,
-        userEmail: schema.users.email,
-        departmentName: schema.departments.name,
-      })
-      .from(schema.orders)
-      .leftJoin(schema.users, eq(schema.orders.userId, schema.users.id))
-      .leftJoin(schema.departments, eq(schema.orders.departmentId, schema.departments.id))
-      .where(whereClause)
-      .orderBy(desc(schema.orders.createdAt))
-      .limit(limit)
-      .offset(offset);
-
-    const orderIds = joinedRows.map((r) => r.order.id);
-    const itemsByOrderId = new Map<string, EnrichedOrderItem[]>();
-
-    if (orderIds.length > 0) {
-      const itemRows = await db
+    return await withSchemaRecovery(async () => {
+      const joinedRows = await db
         .select({
-          item: schema.orderItems,
-          product: schema.products,
+          order: schema.orders,
+          userName: schema.users.name,
+          userEmail: schema.users.email,
+          departmentName: schema.departments.name,
         })
-        .from(schema.orderItems)
-        .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
-        .where(inArray(schema.orderItems.orderId, orderIds));
+        .from(schema.orders)
+        .leftJoin(schema.users, eq(schema.orders.userId, schema.users.id))
+        .leftJoin(schema.departments, eq(schema.orders.departmentId, schema.departments.id))
+        .where(whereClause)
+        .orderBy(desc(schema.orders.createdAt))
+        .limit(limit)
+        .offset(offset);
 
-      for (const row of itemRows) {
-        const list = itemsByOrderId.get(row.item.orderId) ?? [];
-        list.push({
-          ...row.item,
-          productName: row.product?.name || row.item.productId,
-          product: row.product ?? undefined,
-        });
-        itemsByOrderId.set(row.item.orderId, list);
+      const orderIds = joinedRows.map((r) => r.order.id);
+      const itemsByOrderId = new Map<string, EnrichedOrderItem[]>();
+
+      if (orderIds.length > 0) {
+        const itemRows = await db
+          .select({
+            item: schema.orderItems,
+            product: schema.products,
+          })
+          .from(schema.orderItems)
+          .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+          .where(inArray(schema.orderItems.orderId, orderIds));
+
+        for (const row of itemRows) {
+          const list = itemsByOrderId.get(row.item.orderId) ?? [];
+          list.push({
+            ...row.item,
+            productName: row.product?.name || row.item.productId,
+            product: row.product ?? undefined,
+          });
+          itemsByOrderId.set(row.item.orderId, list);
+        }
       }
-    }
 
-    return joinedRows.map((row) => ({
-      ...row.order,
-      notes: row.order.notes ?? null,
-      userName: row.userName || row.userEmail || row.order.userId,
-      userEmail: row.userEmail ?? null,
-      departmentName: row.departmentName || row.order.departmentId,
-      items: itemsByOrderId.get(row.order.id) ?? [],
-    }));
+      return joinedRows.map((row) => ({
+        ...row.order,
+        notes: row.order.notes ?? null,
+        userName: row.userName || row.userEmail || row.order.userId,
+        userEmail: row.userEmail ?? null,
+        departmentName: row.departmentName || row.order.departmentId,
+        items: itemsByOrderId.get(row.order.id) ?? [],
+      }));
+    });
   }
 
   async listPendingApprovals(

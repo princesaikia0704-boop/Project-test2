@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 import { mockDataStore, db } from "@/lib/db";
+import { resetSchemaSyncStateForTest } from "@/lib/db/ensure-schema";
 import { isDatabaseMocked } from "@/lib/mock/utils";
 import { redis, getIdempotencyKey } from "@/lib/cache/redis";
 import { withApiReliability } from "@/lib/http/api-handler";
@@ -38,6 +39,7 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
     process.env.NEXT_PUBLIC_APP_URL = "https://store.example.com";
     process.env.ALLOWED_ORIGINS = "https://store.example.com";
     mockDataStore.reset();
+    resetSchemaSyncStateForTest();
     await redis.flushall();
   });
 
@@ -653,6 +655,116 @@ describe("Launch Readiness Verification Suite (Mock Mode)", () => {
         })
       );
       expect(ssrfImportRes.status).toBe(400);
+    });
+
+    it("auto-recovers missing orders.idempotency_key (42703) via ensureLiveSchemaSynced and returns 503 if sync cannot run", async () => {
+      process.env.MOCK_DATABASE = "false";
+      process.env.DATABASE_URL = "postgresql://user:pass@ep-live.neon.tech/store?sslmode=require";
+      resetSchemaSyncStateForTest();
+
+      const empId = "30000000-0000-0000-0000-000000000001";
+      const empToken = await signSessionToken({
+        sub: empId,
+        role: "EMPLOYEE",
+        dept: "10000000-0000-0000-0000-000000000001",
+        email: "alex.chen@company.com",
+        name: "Alex Chen",
+        ver: 1,
+      });
+
+      const userRow = [
+        {
+          id: empId,
+          role: "EMPLOYEE" as const,
+          departmentId: "10000000-0000-0000-0000-000000000001",
+          email: "alex.chen@company.com",
+          name: "Alex Chen",
+          sessionVersion: 1,
+        },
+      ];
+
+      const missingColErr = Object.assign(new Error('Failed query: select ... from "orders"'), {
+        cause: Object.assign(
+          new Error('column "idempotency_key" of relation "orders" does not exist'),
+          { code: "42703" }
+        ),
+      });
+
+      let ordersSelectCount = 0;
+      let selectCallCount = 0;
+      vi.spyOn(db, "select").mockImplementation((() => {
+        selectCallCount++;
+        const isAuthLookup = selectCallCount === 1;
+        if (isAuthLookup) {
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => userRow,
+              }),
+            }),
+          };
+        }
+        return {
+          from: () => ({
+            where: () => ({
+              orderBy: () => ({
+                limit: () => ({
+                  offset: async () => {
+                    ordersSelectCount++;
+                    if (ordersSelectCount === 1) {
+                      throw missingColErr;
+                    }
+                    return [];
+                  },
+                }),
+              }),
+            }),
+          }),
+        };
+      }) as unknown as typeof db.select);
+
+      const executeSpy = vi.spyOn(db, "execute").mockResolvedValue([] as never);
+
+      // 1st GET /api/orders hits 42703, runs idempotent ALTER TABLE DDL, retries, and succeeds 200
+      const okRes = await getOrdersRoute(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "GET",
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${empToken}` },
+        })
+      );
+      expect(okRes.status).toBe(200);
+      expect(ordersSelectCount).toBe(2);
+      expect(executeSpy).toHaveBeenCalled();
+
+      // If schema sync itself fails on POST /api/orders, surface 503 ServiceUnavailable instead of opaque 500
+      resetSchemaSyncStateForTest();
+      vi.restoreAllMocks();
+      vi.spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => userRow,
+          }),
+        }),
+      })) as unknown as typeof db.select);
+      vi.spyOn(orderRepo, "findByUserAndIdempotencyKey").mockRejectedValue(missingColErr);
+
+      const postRes = await postOrdersRoute(
+        new NextRequest("https://store.example.com/api/orders", {
+          method: "POST",
+          headers: {
+            origin: "https://store.example.com",
+            "idempotency-key": "schema-503-test-1",
+            "content-type": "application/json",
+            cookie: `${SESSION_COOKIE_NAME}=${empToken}`,
+          },
+          body: JSON.stringify({
+            items: [{ productId: "50000000-0000-0000-0000-000000000006", quantity: 1 }],
+          }),
+        })
+      );
+      expect(postRes.status).toBe(503);
+      const postBody = await postRes.json();
+      expect(postBody.error).toBe("ServiceUnavailable");
     });
   });
 });

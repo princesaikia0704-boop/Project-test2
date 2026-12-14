@@ -3,6 +3,8 @@ import { withApiReliability, createErrorResponse, getRequestAuth } from "@/lib/h
 import { createOrderWithACID, DomainError } from "@/services/order.service";
 import { orderRepo } from "@/repositories/order.repo";
 import { createOrderSchema } from "@/lib/validators/order.schema";
+import { classifyOperationalDbError, extractPgErrorCode } from "@/lib/auth/db-auth-utils";
+import { extractTrustedClientIp } from "@/lib/security/rate-limit";
 
 export const POST = withApiReliability(
   async (req: NextRequest) => {
@@ -77,6 +79,23 @@ export const POST = withApiReliability(
       if (err instanceof DomainError) {
         return createErrorResponse(err.name, err.message, err.statusCode);
       }
+      const pgCode = extractPgErrorCode(err);
+      if (pgCode === "22P02" || pgCode === "23503") {
+        return createErrorResponse(
+          "ValidationError",
+          "Invalid order reference or product selection",
+          400
+        );
+      }
+      const classified = classifyOperationalDbError(err, {
+        path: "/api/orders",
+        method: "POST",
+        ip: extractTrustedClientIp(req),
+        userId: authUser.id,
+      });
+      if (classified) {
+        return createErrorResponse(classified.error, classified.message, classified.statusCode);
+      }
       throw err;
     }
   },
@@ -90,20 +109,33 @@ export const GET = withApiReliability(
       return createErrorResponse("Unauthorized", "Authentication required", 401);
     }
 
-    const orders = await orderRepo.listByUserId(authUser.id);
-    const sanitizedOrders =
-      authUser.role === "EMPLOYEE"
-        ? orders.map(({ totalCents: _totalCents, idempotencyKey: _idempotencyKey, ...rest }) => rest)
-        : orders;
+    try {
+      const orders = await orderRepo.listByUserId(authUser.id);
+      const sanitizedOrders =
+        authUser.role === "EMPLOYEE"
+          ? orders.map(({ totalCents: _totalCents, idempotencyKey: _idempotencyKey, ...rest }) => rest)
+          : orders;
 
-    return NextResponse.json(
-      {
-        success: true,
-        count: sanitizedOrders.length,
-        orders: sanitizedOrders,
-      },
-      { status: 200 }
-    );
+      return NextResponse.json(
+        {
+          success: true,
+          count: sanitizedOrders.length,
+          orders: sanitizedOrders,
+        },
+        { status: 200 }
+      );
+    } catch (err: unknown) {
+      const classified = classifyOperationalDbError(err, {
+        path: "/api/orders",
+        method: "GET",
+        ip: extractTrustedClientIp(req),
+        userId: authUser.id,
+      });
+      if (classified) {
+        return createErrorResponse(classified.error, classified.message, classified.statusCode);
+      }
+      throw err;
+    }
   },
   { allowedRoles: ["EMPLOYEE", "MANAGER", "ADMIN"] }
 );

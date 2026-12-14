@@ -207,3 +207,66 @@ export function classifyAuthDbError(
 
   return null;
 }
+
+export function classifyOperationalDbError(
+  err: unknown,
+  context: { path: string; method: string; ip: string; userId?: string | null }
+): AuthErrorClassification | null {
+  const code = extractPgErrorCode(err);
+  const rawMessage = err instanceof Error ? err.message : String(err ?? "");
+  const causeMessage =
+    err && typeof err === "object" && "cause" in err && err.cause instanceof Error
+      ? err.cause.message
+      : "";
+  const combinedMessage = `${rawMessage} ${causeMessage}`;
+
+  if (
+    code === "42703" ||
+    code === "42P01" ||
+    (combinedMessage.includes("does not exist") &&
+      (combinedMessage.includes("column ") || combinedMessage.includes("relation ")))
+  ) {
+    logSecurityEvent({
+      event: "UNHANDLED_SERVER_ERROR",
+      severity: "CRITICAL",
+      userId: context.userId ?? null,
+      ip: context.ip,
+      path: context.path,
+      method: context.method,
+      reason: `PostgreSQL schema mismatch (${code || "SCHEMA"}): run npm run db:sync or npm run db:push (${combinedMessage})`,
+    });
+    return {
+      error: "ServiceUnavailable",
+      message: "Database schema update is incomplete. Please contact an administrator.",
+      statusCode: 503,
+    };
+  }
+
+  if (
+    code === "28P01" ||
+    code === "28000" ||
+    code === "ENOTFOUND" ||
+    code === "ECONNREFUSED" ||
+    code === "ETIMEDOUT" ||
+    combinedMessage.includes("DATABASE_URL is not configured") ||
+    combinedMessage.includes("fetch failed") ||
+    combinedMessage.includes("WebSocket")
+  ) {
+    logSecurityEvent({
+      event: "UNHANDLED_SERVER_ERROR",
+      severity: "CRITICAL",
+      userId: context.userId ?? null,
+      ip: context.ip,
+      path: context.path,
+      method: context.method,
+      reason: `Database connectivity error (${code || "CONN"}): ${combinedMessage}`,
+    });
+    return {
+      error: "ServiceUnavailable",
+      message: "Database service is temporarily unavailable. Please try again shortly.",
+      statusCode: 503,
+    };
+  }
+
+  return null;
+}

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { sanitizeSafeUrl } from "@/lib/security/url";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { useImageUpload } from "@/hooks/useImageUpload";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -326,12 +327,14 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
             <div className="mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-ui-subtle rounded-xl border border-ui-border">
               <div className="flex items-center gap-3 min-w-0">
                 {safeLogoPreviewUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
+                  <SafeImage
                     key={safeLogoPreviewUrl}
                     data-testid="rule-builder-logo-preview"
                     src={safeLogoPreviewUrl}
                     alt="Logo preview"
+                    width={40}
+                    height={40}
+                    unoptimized
                     className="w-10 h-10 object-contain rounded-lg border border-ui-border bg-ui-card p-1 shrink-0"
                     onError={(e) => {
                       e.currentTarget.style.display = "none";

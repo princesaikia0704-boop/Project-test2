@@ -37,14 +37,15 @@ function isDisallowedIpOrInternalHost(hostname: string): boolean {
   return false;
 }
 
-function isAllowlistedOutboundHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
+function getTrustedOutboundOrigins(): string[] {
+  const origins: string[] = [];
 
   const r2Public = process.env.R2_PUBLIC_URL?.trim();
   if (r2Public) {
     try {
-      if (new URL(r2Public).hostname.toLowerCase() === lower) {
-        return true;
+      const parsedPublic = new URL(r2Public);
+      if (parsedPublic.protocol === "https:" && !isDisallowedIpOrInternalHost(parsedPublic.hostname)) {
+        origins.push(parsedPublic.origin);
       }
     } catch {
       // ignore malformed env URL
@@ -52,18 +53,22 @@ function isAllowlistedOutboundHost(hostname: string): boolean {
   }
 
   const r2Account = process.env.R2_ACCOUNT_ID?.trim().toLowerCase();
-  if (r2Account && !r2Account.includes("mock") && lower === `${r2Account}.r2.cloudflarestorage.com`) {
-    return true;
+  if (r2Account && !r2Account.includes("mock") && /^[a-z0-9-]+$/.test(r2Account)) {
+    origins.push(`https://${r2Account}.r2.cloudflarestorage.com`);
   }
 
-  if (/^[a-z0-9-]+\.r2\.cloudflarestorage\.com$/i.test(lower)) {
-    return true;
-  }
-  if (/^pub-[a-z0-9]+\.r2\.dev$/i.test(lower)) {
-    return true;
-  }
+  return origins;
+}
 
-  return false;
+function resolveTrustedOutboundOrigin(hostname: string): string | null {
+  const lower = hostname.toLowerCase();
+  const trustedOrigins = getTrustedOutboundOrigins();
+  for (const origin of trustedOrigins) {
+    if (new URL(origin).hostname.toLowerCase() === lower) {
+      return origin;
+    }
+  }
+  return null;
 }
 
 function validateAndNormalizeFetchUrl(input: RequestInfo | URL): string {
@@ -97,13 +102,46 @@ function validateAndNormalizeFetchUrl(input: RequestInfo | URL): string {
     throw new Error("Internal or direct-IP hosts are prohibited in outbound fetch URLs");
   }
 
-  if (!isAllowlistedOutboundHost(parsed.hostname)) {
-    throw new Error("Outbound fetch hostname is not in the allowlist");
+  // Resolve origin strictly from untainted environment allowlist (never reuse parsed.origin)
+  const trustedOrigin = resolveTrustedOutboundOrigin(parsed.hostname);
+  if (!trustedOrigin) {
+    throw new Error("Outbound fetch hostname is not in the configured allowlist");
   }
 
-  // Reconstruct URL from validated origin/pathname/search to break taint propagation
-  const safeUrl = new URL(`${parsed.pathname}${parsed.search}`, parsed.origin);
-  return safeUrl.toString();
+  // Validate and re-encode path segments to reject traversal and sanitize partial-SSRF taint
+  const rawSegments = parsed.pathname.split("/").filter((seg) => seg.length > 0);
+  const encodedSegments: string[] = [];
+  for (const seg of rawSegments) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(seg);
+    } catch {
+      throw new Error("Malformed path encoding in outbound fetch URL");
+    }
+    if (
+      decoded === "." ||
+      decoded === ".." ||
+      decoded.includes("/") ||
+      decoded.includes("\\") ||
+      /[\u0000-\u001F\u007F]/.test(decoded)
+    ) {
+      throw new Error("Invalid path segment in outbound fetch URL");
+    }
+    encodedSegments.push(encodeURIComponent(decoded));
+  }
+  const safePath = encodedSegments.length > 0 ? `/${encodedSegments.join("/")}` : "/";
+
+  // Re-encode query parameters cleanly without preserving raw untrusted search string
+  const encodedParams: string[] = [];
+  for (const [k, v] of parsed.searchParams.entries()) {
+    if (/[\u0000-\u001F\u007F]/.test(k) || /[\u0000-\u001F\u007F]/.test(v)) {
+      throw new Error("Control characters prohibited in outbound query parameters");
+    }
+    encodedParams.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+  }
+  const safeSearch = encodedParams.length > 0 ? `?${encodedParams.join("&")}` : "";
+
+  return `${trustedOrigin}${safePath}${safeSearch}`;
 }
 
 export async function fetchWithTimeout(

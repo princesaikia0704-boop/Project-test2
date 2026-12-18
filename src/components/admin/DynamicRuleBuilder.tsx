@@ -88,29 +88,8 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
 
   const safeLogoPreviewUrl = useMemo(() => {
     const sanitized = sanitizeSafeUrl(logoUrl.trim(), { allowDataImage: true });
-    if (!sanitized) return null;
-    // Re-verify safe scheme/path locally before passing into JSX <img src>
-    if (sanitized.startsWith("data:image/")) {
-      return /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(sanitized)
-        ? sanitized
-        : null;
-    }
-    if (sanitized.startsWith("/") && !sanitized.startsWith("//")) {
-      try {
-        const parsedRel = new URL(sanitized, "https://localhost.invalid");
-        return parsedRel.origin === "https://localhost.invalid"
-          ? `${parsedRel.pathname}${parsedRel.search}${parsedRel.hash}`
-          : null;
-      } catch {
-        return null;
-      }
-    }
-    try {
-      const parsed = new URL(sanitized);
-      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
-    } catch {
-      return null;
-    }
+    if (!sanitized || /[<>'"`\\]/.test(sanitized)) return null;
+    return sanitized;
   }, [logoUrl]);
 
   // ── Change Detection ───────────────────────────────────────────────────

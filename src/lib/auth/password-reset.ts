@@ -14,7 +14,15 @@ import { isDatabaseMocked } from "@/lib/mock/utils";
 export const PASSWORD_RESET_TTL_MINUTES = 30;
 export const PASSWORD_RESET_TTL_MS = PASSWORD_RESET_TTL_MINUTES * 60 * 1000;
 
+/**
+ * Hashes a 256-bit cryptographically random password reset token (`crypto.randomBytes(32)`)
+ * using SHA-256 for indexed constant-format DB lookup.
+ * Note: This is NOT used for user passwords (which use bcrypt cost >= 12 in `password.ts`);
+ * because reset tokens carry 256 bits of CSPRNG entropy, offline brute-force against SHA-256
+ * is computationally infeasible (2^256 keyspace).
+ */
 export function hashResetToken(rawToken: string): string {
+  // Intentional SHA-256 digest of a high-entropy CSPRNG reset token (not a low-entropy password)
   return crypto.createHash("sha256").update(rawToken).digest("hex");
 }
 

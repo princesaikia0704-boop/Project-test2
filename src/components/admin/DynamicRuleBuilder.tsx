@@ -86,6 +86,33 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
     e.target.value = "";
   };
 
+  const safeLogoPreviewUrl = useMemo(() => {
+    const sanitized = sanitizeSafeUrl(logoUrl.trim(), { allowDataImage: true });
+    if (!sanitized) return null;
+    // Re-verify safe scheme/path locally before passing into JSX <img src>
+    if (sanitized.startsWith("data:image/")) {
+      return /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(sanitized)
+        ? sanitized
+        : null;
+    }
+    if (sanitized.startsWith("/") && !sanitized.startsWith("//")) {
+      try {
+        const parsedRel = new URL(sanitized, "https://localhost.invalid");
+        return parsedRel.origin === "https://localhost.invalid"
+          ? `${parsedRel.pathname}${parsedRel.search}${parsedRel.hash}`
+          : null;
+      } catch {
+        return null;
+      }
+    }
+    try {
+      const parsed = new URL(sanitized);
+      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+    } catch {
+      return null;
+    }
+  }, [logoUrl]);
+
   // ── Change Detection ───────────────────────────────────────────────────
   const hasChanges = useMemo(() => {
     const newCents = wholeRupeesToCents(approvalRupees);
@@ -319,23 +346,36 @@ export const DynamicRuleBuilder: React.FC<DynamicRuleBuilderProps> = ({
           {logoUrl.trim() && (
             <div className="mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-ui-subtle rounded-xl border border-ui-border">
               <div className="flex items-center gap-3 min-w-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  key={logoUrl.trim()}
-                  data-testid="rule-builder-logo-preview"
-                  src={sanitizeSafeUrl(logoUrl.trim(), { allowDataImage: true }) || ""}
-                  alt="Logo preview"
-                  className="w-10 h-10 object-contain rounded-lg border border-ui-border bg-ui-card p-1 shrink-0"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).style.display = "none";
-                  }}
-                />
+                {safeLogoPreviewUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    key={safeLogoPreviewUrl}
+                    data-testid="rule-builder-logo-preview"
+                    src={safeLogoPreviewUrl}
+                    alt="Logo preview"
+                    className="w-10 h-10 object-contain rounded-lg border border-ui-border bg-ui-card p-1 shrink-0"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <div
+                    className="w-10 h-10 flex items-center justify-center rounded-lg border border-ui-border bg-ui-card text-ui-muted shrink-0"
+                    aria-label="Invalid logo preview"
+                  >
+                    <ImageIcon className="w-4 h-4" />
+                  </div>
+                )}
                 <div className="flex flex-col min-w-0">
                   <span className="text-xs font-semibold text-ui-ink truncate">
                     Active Logo Preview
                   </span>
                   <span className="text-[11px] text-ui-muted truncate max-w-full sm:max-w-md">
-                    {logoUrl.trim().startsWith("data:") ? "Local Image File (Ready to save)" : logoUrl.trim()}
+                    {!safeLogoPreviewUrl
+                      ? "Invalid or unsupported image URL"
+                      : safeLogoPreviewUrl.startsWith("data:")
+                        ? "Local Image File (Ready to save)"
+                        : safeLogoPreviewUrl}
                   </span>
                 </div>
               </div>

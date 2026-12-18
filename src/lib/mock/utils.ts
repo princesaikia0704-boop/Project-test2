@@ -2,29 +2,86 @@
  * Utility functions for detecting mock service modes and placeholder credentials.
  */
 
+function isMockHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  return (
+    host === "example.com" ||
+    host.endsWith(".example.com") ||
+    host === "example.org" ||
+    host.endsWith(".example.org") ||
+    host === "example.net" ||
+    host.endsWith(".example.net") ||
+    host === "example.upstash.io" ||
+    host === "mock-redis.upstash.io" ||
+    host === "mock" ||
+    host.endsWith(".mock") ||
+    host === "mock.neon.tech" ||
+    host.endsWith(".mock.neon.tech") ||
+    host.endsWith(".mock-storage.local") ||
+    host.startsWith("mock-") ||
+    host.startsWith("ep-mock") ||
+    host.includes("placeholder") ||
+    host.includes("dummy")
+  );
+}
+
+function tryParseUrl(raw: string): URL | null {
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+    return null;
+  }
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function isMockKey(key: string | undefined | null): boolean {
   if (!key) return true;
-  const k = key.trim().toLowerCase();
-  return (
+  const trimmed = key.trim();
+  const k = trimmed.toLowerCase();
+  if (
     k === "" ||
     k === "undefined" ||
     k === "null" ||
-    k.includes("placeholder") ||
-    k.includes("mock") ||
-    k.includes("dummy") ||
-    k.includes("example.com") ||
     k.startsWith("pk_test_placeholder") ||
     k.startsWith("sk_test_placeholder")
+  ) {
+    return true;
+  }
+
+  const parsedUrl = tryParseUrl(trimmed);
+  if (parsedUrl) {
+    return (
+      isMockHost(parsedUrl.hostname) ||
+      parsedUrl.username.toLowerCase().startsWith("mock") ||
+      parsedUrl.password.toLowerCase().includes("mock") ||
+      parsedUrl.password.toLowerCase().includes("placeholder")
+    );
+  }
+
+  return (
+    k === "example.com" ||
+    k.includes("placeholder") ||
+    k.includes("mock") ||
+    k.includes("dummy")
   );
 }
 
 function isMockDatabaseUrl(url: string): boolean {
-  const lower = url.trim().toLowerCase();
+  const trimmed = url.trim();
+  const parsed = tryParseUrl(trimmed);
+  if (!parsed) {
+    return false;
+  }
+  const protocol = parsed.protocol.toLowerCase();
+  if (protocol !== "postgres:" && protocol !== "postgresql:") {
+    return false;
+  }
   return (
-    lower.includes("ep-mock") ||
-    lower.includes("mock.neon.tech") ||
-    lower.startsWith("postgres://mock") ||
-    lower.startsWith("postgresql://mock")
+    isMockHost(parsed.hostname) ||
+    parsed.username.toLowerCase().startsWith("mock") ||
+    parsed.password.toLowerCase().includes("mock")
   );
 }
 

@@ -8,11 +8,20 @@ export interface SafeUrlOptions {
   allowDataImage?: boolean;
 }
 
-const SAFE_DATA_IMAGE_REGEX = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i;
+
+const SAFE_DATA_IMAGE_PREFIXES: Record<string, string> = {
+  png: "data:image/png;base64,",
+  jpeg: "data:image/jpeg;base64,",
+  jpg: "data:image/jpg;base64,",
+  webp: "data:image/webp;base64,",
+  gif: "data:image/gif;base64,",
+};
 
 /**
  * Validates and normalizes a URL to prevent javascript:, vbscript:,
  * data:text/html, data:image/svg+xml, and protocol-relative //evil.com XSS/open redirects.
+ * Reconstructs the returned URL via allowlisted prefixes / URL parsing instead of returning raw DOM input.
  * Returns null if invalid or unsafe.
  */
 export function sanitizeSafeUrl(
@@ -28,16 +37,30 @@ export function sanitizeSafeUrl(
   // Reject control characters / whitespace injection in URL schemes
   if (/[\u0000-\u001F\u007F]/.test(trimmed)) return null;
 
-  if (allowDataImage && SAFE_DATA_IMAGE_REGEX.test(trimmed)) {
-    return trimmed;
+  if (allowDataImage) {
+    const dataMatch = SAFE_DATA_IMAGE_REGEX.exec(trimmed);
+    if (dataMatch) {
+      const prefix = SAFE_DATA_IMAGE_PREFIXES[dataMatch[1].toLowerCase()];
+      const cleanBase64 = dataMatch[2].replace(/[^A-Za-z0-9+/=]/g, "");
+      if (prefix && cleanBase64) {
+        return `${prefix}${cleanBase64}`;
+      }
+      return null;
+    }
   }
 
   // Allow safe same-origin relative paths (e.g. /uploads/foo.png, /logo.svg),
   // explicitly blocking protocol-relative //host and /\host.
   if (trimmed.startsWith("/")) {
     if (!allowRelative) return null;
-    if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
-    return trimmed;
+    if (trimmed.startsWith("//") || trimmed.startsWith("/\\") || trimmed.includes("\\")) return null;
+    try {
+      const parsedRel = new URL(trimmed, "https://localhost.invalid");
+      if (parsedRel.origin !== "https://localhost.invalid") return null;
+      return `${parsedRel.pathname}${parsedRel.search}${parsedRel.hash}`;
+    } catch {
+      return null;
+    }
   }
 
   try {
@@ -45,7 +68,7 @@ export function sanitizeSafeUrl(
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       return null;
     }
-    return parsed.toString();
+    return parsed.href;
   } catch {
     return null;
   }

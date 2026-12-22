@@ -22,6 +22,13 @@
       "when": 1733820000000,
       "tag": "0002_launch_audit_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797924000000,
+      "tag": "0003_drop_department_budgets",
+      "breakpoints": true
     }
   ]
 }

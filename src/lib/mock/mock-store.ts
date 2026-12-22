@@ -47,7 +47,7 @@ export interface AuditLogRecord {
   id: string;
   adminUserId: string | null;
   action: "CREATE" | "UPDATE" | "DELETE" | "APPROVE" | "REJECT" | "STOCK_ADJUST" | "CONFIG_UPDATE";
-  entityType: "PRODUCT" | "CATEGORY" | "ORDER" | "STORE_SETTINGS" | "DEPARTMENT_BUDGET" | "USER" | "DEPARTMENT";
+  entityType: "PRODUCT" | "CATEGORY" | "ORDER" | "STORE_SETTINGS" | "USER" | "DEPARTMENT";
   entityId: string;
   oldValue: string | null;
   newValue: string | null;

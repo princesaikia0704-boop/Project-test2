@@ -42,7 +42,6 @@ const ENTITY_TYPES = [
   "PRODUCT",
   "CATEGORY",
   "ORDER",
-  "DEPARTMENT_BUDGET",
   "STORE_SETTINGS",
   "USER",
 ];

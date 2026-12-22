@@ -146,7 +146,7 @@ export const updateCategorySchema = z.object({
 
 export const auditLogQuerySchema = z.object({
   entityType: z
-    .enum(["ALL", "PRODUCT", "CATEGORY", "ORDER", "STORE_SETTINGS", "DEPARTMENT_BUDGET", "USER", "DEPARTMENT"])
+    .enum(["ALL", "PRODUCT", "CATEGORY", "ORDER", "STORE_SETTINGS", "USER", "DEPARTMENT"])
     .optional(),
   action: z
     .enum(["ALL", "CREATE", "UPDATE", "DELETE", "APPROVE", "REJECT", "STOCK_ADJUST", "CONFIG_UPDATE"])

@@ -51,7 +51,6 @@ export const entityTypeEnum = pgEnum("entity_type", [
   "CATEGORY",
   "ORDER",
   "STORE_SETTINGS",
-  "DEPARTMENT_BUDGET",
   "USER",
   "DEPARTMENT",
 ]);
@@ -138,45 +137,6 @@ export const passwordResetTokens = pgTable(
     uniqueIndex("password_reset_tokens_hash_idx").on(table.tokenHash),
     index("password_reset_tokens_user_idx").on(table.userId),
     index("password_reset_tokens_expires_idx").on(table.expiresAt),
-  ]
-);
-
-// =============================================================================
-// 3. DEPARTMENT BUDGETS TABLE
-// =============================================================================
-export const departmentBudgets = pgTable(
-  "department_budgets",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    departmentId: uuid("department_id")
-      .references(() => departments.id, { onDelete: "cascade" })
-      .notNull(),
-    totalCents: integer("total_cents").notNull(),
-    remainingCents: integer("remaining_cents").notNull(),
-    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
-    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => [
-    // Composite index for high-throughput budget balance queries during checkout
-    index("dept_budgets_dept_period_idx").on(
-      table.departmentId,
-      table.periodStart,
-      table.periodEnd
-    ),
-    index("dept_budgets_department_id_idx").on(table.departmentId),
-    // Check constraints ensuring financial integrity
-    check("budget_total_non_negative", sql`${table.totalCents} >= 0`),
-    check("budget_remaining_non_negative", sql`${table.remainingCents} >= 0`),
-    check(
-      "budget_remaining_lte_total",
-      sql`${table.remainingCents} <= ${table.totalCents}`
-    ),
   ]
 );
 
@@ -413,7 +373,6 @@ export const auditLogs = pgTable(
 
 export const departmentsRelations = relations(departments, ({ many }) => ({
   users: many(users),
-  budgets: many(departmentBudgets),
   orders: many(orders),
 }));
 
@@ -434,16 +393,6 @@ export const passwordResetTokensRelations = relations(passwordResetTokens, ({ on
     references: [users.id],
   }),
 }));
-
-export const departmentBudgetsRelations = relations(
-  departmentBudgets,
-  ({ one }) => ({
-    department: one(departments, {
-      fields: [departmentBudgets.departmentId],
-      references: [departments.id],
-    }),
-  })
-);
 
 export const categoriesRelations = relations(categories, ({ one, many }) => ({
   parent: one(categories, {
@@ -531,9 +480,6 @@ export type NewDepartment = typeof departments.$inferInsert;
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
-
-export type DepartmentBudget = typeof departmentBudgets.$inferSelect;
-export type NewDepartmentBudget = typeof departmentBudgets.$inferInsert;
 
 export type Category = typeof categories.$inferSelect;
 export type NewCategory = typeof categories.$inferInsert;

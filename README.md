@@ -2,14 +2,14 @@
 
 A cloud-native corporate office supply ordering and inventory tracking application built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS**, and **Drizzle ORM**.
 
-Designed for enterprise supply requisitions, manager budget enforcement, real-time inventory adjustments, and dynamic branding.
+Designed for enterprise supply requisitions, threshold-based order approvals, real-time inventory adjustments, and dynamic branding.
 
 ---
 
 ## 🚀 Key Features
 
 - **Storefront Catalog & Cart**: Browse office supplies, check live stock levels, and place purchase requisitions.
-- **Budget Tracking**: Real-time department budget meter with dynamic color zones (Green, Amber, Red).
+- **Auto-Approval Rules**: Automatic approval below the configured store threshold with manager review for higher-value orders.
 - **Manager Approvals Portal**: Review, approve, or reject department purchase orders with mandatory feedback.
 - **Admin Management Suite**:
   - Catalog inventory manager with quick stock adjustments and CSV bulk import.
@@ -98,5 +98,5 @@ npm run dev
 When running with mock auth enabled, you can switch between three personas via the header dropdown:
 
 1. **Alice Engineer (`EMPLOYEE`)**: Catalog browsing, cart management, placing requisitions, and viewing personal order history.
-2. **Carol Manager (`MANAGER`)**: Department purchase order approval/rejection and budget oversight.
+2. **Carol Manager (`MANAGER`)**: Department purchase order approval/rejection and department order oversight.
 3. **Dave Admin (`ADMIN`)**: Full platform control, catalog editing, CSV imports, branding adjustments, and audit log inspection.

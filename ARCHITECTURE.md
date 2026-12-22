@@ -62,7 +62,7 @@ To prevent circular dependencies and spaghetti coupling, the following import hi
 |---|---|
 | `src/app/` | Next.js App Router route segments, layouts, error boundaries (`error.tsx`, `global-error.tsx`), route loading skeletons (`loading.tsx`), and REST API route handlers. |
 | `src/components/ui/` | Primitive, composable, theme-adaptive UI widgets (`StatusBadge`, `EmptyState`, `Pagination`, `ConfirmModal`, `LoadingSkeleton`). |
-| `src/components/storefront/` | Storefront domain UI: `ProductCard`, `CartDrawer`, `StorefrontNavbar`, `BudgetMeter`. |
+| `src/components/storefront/` | Storefront domain UI: `ProductCard`, `CartDrawer`, `StorefrontNavbar`. |
 | `src/components/admin/` | Admin domain UI: `CsvUploader`, `DynamicRuleBuilder`, `StockEditorModal`. |
 | `src/components/shared/` | Shared domain components (`PersonaSwitcher`). |
 | `src/services/` | Core transactional logic (`order.service.ts`, `inventory.service.ts`, `store-config.service.ts`, `storage.service.ts`). |
@@ -82,7 +82,7 @@ To prevent circular dependencies and spaghetti coupling, the following import hi
 
 ### Backend & API Handlers
 - All API routes are wrapped in `withApiReliability()`.
-- Domain exceptions inherit from `AppError` in `src/lib/errors.ts` (`ValidationError`, `UnauthorizedError`, `NotFoundError`, `InsufficientStockError`, `BudgetExceededError`, `TimeoutError`).
+- Domain exceptions inherit from `AppError` in `src/lib/errors.ts` (`ValidationError`, `UnauthorizedError`, `NotFoundError`, `InsufficientStockError`, `TimeoutError`).
 - Handlers sanitize outputs against secret leaking (redacting DB strings, auth tokens) and return structured JSON:
   ```json
   {
